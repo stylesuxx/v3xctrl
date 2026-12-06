@@ -43,6 +43,7 @@ def _make_nav_pvt(**overrides):
         "pDOP": 0.0,
         "gnssFixOk": 1,
         "invalidLlh": 0,
+        "iTOW": 0,
     }
     fields.update(overrides)
     return _make_message(UBXMessageId.NAV_PVT, **fields)
@@ -170,11 +171,43 @@ class TestUpdate(unittest.TestCase):
         assert gps.update() is False
 
 
-class TestGetFix(unittest.TestCase):
-    def test_no_nav_pvt_yet_returns_none(self):
+def _read_many(mock_port, messages):
+    """Return a side_effect that delivers every message, then sets in_waiting=0."""
+    pending = list(messages)
+
+    def side_effect():
+        msg = pending.pop(0)
+        if not pending:
+            mock_port.in_waiting = 0
+        return (None, msg)
+
+    return side_effect
+
+
+class TestGetNewFixes(unittest.TestCase):
+    def test_no_nav_pvt_yet_returns_empty(self):
         gps, _, _ = _make_gps()
 
-        assert gps.get_fix() is None
+        assert gps.get_new_fixes() == []
+
+    def test_every_fix_of_one_poll_is_kept(self):
+        """Two NAV-PVTs can land between polls; dropping one would leave a hole in the track."""
+        gps, mock_port, mock_reader = _make_gps()
+        mock_port.in_waiting = 1
+        mock_reader.read.side_effect = _read_many(mock_port, [_make_nav_pvt(iTOW=1000), _make_nav_pvt(iTOW=1200)])
+
+        gps.update()
+
+        assert [fix.itow_ms for fix in gps.get_new_fixes()] == [1000, 1200]
+
+    def test_fixes_are_cleared_by_the_next_poll(self):
+        gps, mock_port, mock_reader = _make_gps()
+        mock_port.in_waiting = 1
+        mock_reader.read.side_effect = _read_once(mock_port, _make_nav_pvt())
+        gps.update()
+
+        assert gps.update() is False
+        assert gps.get_new_fixes() == []
 
     def test_nav_pvt_populates_fix_with_converted_units(self):
         gps, mock_port, mock_reader = _make_gps()
@@ -188,14 +221,15 @@ class TestGetFix(unittest.TestCase):
             numSV=9,
             hAcc=2500,  # mm → 2.5 m
             pDOP=1.75,
+            iTOW=345_600_200,
         )
         mock_port.in_waiting = 1
         mock_reader.read.side_effect = _read_once(mock_port, msg)
 
         gps.update()
 
-        fix = gps.get_fix()
-        assert fix is not None
+        [fix] = gps.get_new_fixes()
+        assert fix.itow_ms == 345_600_200
         assert fix.fix_type == GpsFixType.FIX_3D
         assert fix.lat == 51.5
         assert fix.lng == -0.1
@@ -214,8 +248,7 @@ class TestGetFix(unittest.TestCase):
 
         gps.update()
 
-        fix = gps.get_fix()
-        assert fix is not None
+        [fix] = gps.get_new_fixes()
         assert fix.fix_ok is False
         assert fix.position_valid is False
 
@@ -228,8 +261,7 @@ class TestGetFix(unittest.TestCase):
 
         gps.update()
 
-        fix = gps.get_fix()
-        assert fix is not None
+        [fix] = gps.get_new_fixes()
         assert fix.fix_type == GpsFixType.NO_FIX
         assert fix.satellites == 2
 
@@ -238,7 +270,7 @@ class TestGetFix(unittest.TestCase):
             def update(self) -> bool:
                 return False
 
-        assert _Dummy().get_fix() is None
+        assert _Dummy().get_new_fixes() == []
 
 
 class TestOpenAtBaud(unittest.TestCase):

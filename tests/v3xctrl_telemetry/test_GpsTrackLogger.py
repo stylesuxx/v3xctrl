@@ -1,14 +1,17 @@
 """Tests for GpsTrackLogger."""
 
+import itertools
+import logging
 import math
 import xml.etree.ElementTree as ElementTree
+from datetime import UTC, datetime
 
 import pytest
 
 import v3xctrl_telemetry.GpsTrackLogger as track_logger_module
 from v3xctrl_helper.helper import EARTH_RADIUS_METERS
-from v3xctrl_telemetry.dataclasses import GpsFix, GpsFixType, GpsTrackMode
-from v3xctrl_telemetry.GpsTrackLogger import GpsTrackLogger
+from v3xctrl_telemetry.dataclasses import GpsFix, GpsFixType, GpsTrackMode, GpsTrackSettings
+from v3xctrl_telemetry.GpsTrackLogger import WEEK_MS, GpsTrackLogger
 
 _GPX_NS = "{http://www.topografix.com/GPX/1/1}"
 _METERS_PER_DEGREE = EARTH_RADIUS_METERS * math.pi / 180
@@ -23,25 +26,34 @@ class _Clock:
 
 
 class _Drive:
-    """Feeds fixes at a fixed rate, moving north unless told otherwise."""
+    """Feeds fixes at a fixed rate, moving north unless told otherwise.
 
-    STEP_SECONDS = 0.25  # exact in binary, so interval maths never lands a hair short
+    Doppler speed follows the distance moved, as it would on the vehicle, so a fix that moves
+    is never mistaken for a parked one.
+    """
 
-    def __init__(self, track_logger, clock):
+    STEP_MS = 250
+    STEP_SECONDS = 0.25  # exact in binary, so arm/drop maths never lands a hair short
+
+    def __init__(self, track_logger, clock, itow_ms=100_000_000):
         self.track_logger = track_logger
         self.clock = clock
         self.lat = 52.52
+        self.itow_ms = itow_ms
 
     def feed(self, count, meters_per_fix=5.0, **overrides):
         for _ in range(count):
             self.lat += meters_per_fix / _METERS_PER_DEGREE
+            self.itow_ms = (self.itow_ms + self.STEP_MS) % WEEK_MS
             fields = {
                 "lat": self.lat,
                 "lng": 13.405,
+                "ground_speed": meters_per_fix / self.STEP_SECONDS,
                 "fix_type": GpsFixType.FIX_3D,
                 "satellites": 9,
                 "fix_ok": True,
                 "position_valid": True,
+                "itow_ms": self.itow_ms,
             }
             fields.update(overrides)
             self.clock.now += self.STEP_SECONDS
@@ -60,6 +72,19 @@ def _segment_sizes(path):
     return [len(segment) for segment in root.findall(f"{_GPX_NS}trk/{_GPX_NS}trkseg")]
 
 
+def _point_times(path):
+    root = ElementTree.parse(path).getroot()
+    return [
+        datetime.fromisoformat(element.text)
+        for element in root.iterfind(f"{_GPX_NS}trk/{_GPX_NS}trkseg/{_GPX_NS}trkpt/{_GPX_NS}time")
+    ]
+
+
+def _gaps_seconds(path):
+    times = _point_times(path)
+    return [(later - earlier).total_seconds() for earlier, later in itertools.pairwise(times)]
+
+
 @pytest.fixture()
 def clock(monkeypatch):
     fake = _Clock()
@@ -67,9 +92,11 @@ def clock(monkeypatch):
     return fake
 
 
-def _make(tmp_path, clock, mode=GpsTrackMode.ALWAYS):
-    track_logger = GpsTrackLogger(tmp_path, mode, min_satellites=6, interval=1.0, min_distance=1.0)
-    return track_logger, _Drive(track_logger, clock)
+def _make(tmp_path, clock, mode=GpsTrackMode.ALWAYS, itow_ms=100_000_000, **overrides):
+    fields = {"mode": mode, "directory": tmp_path, "min_satellites": 6, "interval": 1.0, "min_distance": 1.0}
+    fields.update(overrides)
+    track_logger = GpsTrackLogger(GpsTrackSettings(**fields))
+    return track_logger, _Drive(track_logger, clock, itow_ms)
 
 
 class TestGate:
@@ -101,7 +128,7 @@ class TestGate:
 
 
 class TestHysteresis:
-    def test_arms_on_the_fifth_consecutive_good_fix(self, tmp_path, clock):
+    def test_arms_after_one_second_of_good_fix(self, tmp_path, clock):
         track_logger, drive = _make(tmp_path, clock)
 
         drive.feed(5)
@@ -150,7 +177,7 @@ class TestHysteresis:
 
         assert _segment_sizes(_tracks(tmp_path)[0]) == [1, 1]
 
-    def test_rearming_needs_the_full_count_again(self, tmp_path, clock):
+    def test_rearming_needs_the_full_second_again(self, tmp_path, clock):
         track_logger, drive = _make(tmp_path, clock)
 
         drive.feed(5)
@@ -188,6 +215,120 @@ class TestDecimation:
         track_logger.close()
 
         assert _segment_sizes(_tracks(tmp_path)[0]) == [3]
+
+    def test_parked_wander_is_not_mistaken_for_movement(self, tmp_path, clock):
+        """A parked fix drifts by metres while Doppler speed stays near zero."""
+        track_logger, drive = _make(tmp_path, clock)
+
+        drive.feed(5)
+        drive.feed(40, meters_per_fix=2.0, ground_speed=0.1)
+        track_logger.close()
+
+        assert _segment_sizes(_tracks(tmp_path)[0]) == [1]
+
+    def test_crawler_at_two_kmh_is_still_logged(self, tmp_path, clock):
+        track_logger, drive = _make(tmp_path, clock, interval=0.25, min_distance=0.5)
+        crawl = 0.55 * _Drive.STEP_SECONDS  # 0.55 m/s
+
+        drive.feed(5)
+        drive.feed(40, meters_per_fix=crawl)
+        track_logger.close()
+
+        # 40 fixes over 10 s, a point every 0.5 m crawled
+        assert _segment_sizes(_tracks(tmp_path)[0]) == [1 + 10]
+
+    def test_every_fix_is_a_point_when_the_interval_matches_the_rate(self, tmp_path, clock):
+        track_logger, drive = _make(tmp_path, clock, interval=0.25, min_distance=0.5)
+
+        drive.feed(5)
+        drive.feed(20)
+        track_logger.close()
+
+        assert _segment_sizes(_tracks(tmp_path)[0]) == [21]
+
+
+class TestGpsTime:
+    def test_spacing_follows_gps_time_not_the_poll_jitter(self, tmp_path, clock):
+        """Drive 1 showed 1.0 s turning into 1.2 s whenever a poll came in a hair early."""
+        track_logger, drive = _make(tmp_path, clock)
+        drive.feed(5)
+
+        for index in range(20):
+            drive.feed(1)
+            clock.now += -0.01 if index % 2 else 0.01
+
+        track_logger.close()
+
+        assert _gaps_seconds(_tracks(tmp_path)[0]) == [1.0] * 5
+
+    def test_point_times_are_exact_gps_spacing(self, tmp_path, clock):
+        track_logger, drive = _make(tmp_path, clock, interval=0.25)
+
+        drive.feed(5)
+        drive.feed(3)
+        track_logger.close()
+
+        assert _gaps_seconds(_tracks(tmp_path)[0]) == [0.25, 0.25, 0.25]
+
+    def test_week_rollover_keeps_time_moving_forward(self, tmp_path, clock):
+        start = WEEK_MS - 5 * _Drive.STEP_MS - 500
+        track_logger, drive = _make(tmp_path, clock, itow_ms=start)
+
+        drive.feed(5)
+        drive.feed(8)
+        track_logger.close()
+
+        assert _gaps_seconds(_tracks(tmp_path)[0]) == [1.0, 1.0]
+
+    def test_each_file_takes_its_own_clock_reading(self, tmp_path, clock, monkeypatch):
+        readings = iter([datetime(2026, 12, 6, 10, 0, tzinfo=UTC), datetime(2026, 12, 6, 11, 0, tzinfo=UTC)])
+
+        class _SteppedDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return next(readings)
+
+        monkeypatch.setattr(track_logger_module, "datetime", _SteppedDatetime)
+        track_logger, drive = _make(tmp_path, clock, GpsTrackMode.WITH_RECORDING)
+
+        track_logger.set_recording(True)
+        drive.feed(5)
+        track_logger.set_recording(False)
+        track_logger.set_recording(True)
+        drive.feed(4)
+        track_logger.close()
+
+        # file names within one second sort "-1.gpx" before ".gpx", so compare without order
+        assert sorted(_point_times(track) for track in _tracks(tmp_path)) == [
+            [datetime(2026, 12, 6, 10, 0, tzinfo=UTC)],
+            [datetime(2026, 12, 6, 11, 0, tzinfo=UTC)],
+        ]
+
+
+class TestDisarmLog:
+    def test_names_every_reason_of_the_streak(self, tmp_path, clock, caplog):
+        _, drive = _make(tmp_path, clock)
+        drive.feed(5)
+
+        with caplog.at_level(logging.INFO, logger="v3xctrl_telemetry.GpsTrackLogger"):
+            drive.feed(1, meters_per_fix=0.0, satellites=4)
+            drive.feed(2, meters_per_fix=0.0, fix_type=GpsFixType.FIX_2D, fix_ok=False)
+
+        [message] = [record.getMessage() for record in caplog.records if "disarmed" in record.getMessage()]
+        assert "no 3D fix, outside receiver masks, too few satellites" in message
+        assert "position invalid" not in message
+
+    def test_a_good_fix_forgets_the_reasons(self, tmp_path, clock, caplog):
+        _, drive = _make(tmp_path, clock)
+        drive.feed(5)
+
+        with caplog.at_level(logging.INFO, logger="v3xctrl_telemetry.GpsTrackLogger"):
+            drive.feed(1, meters_per_fix=0.0, satellites=4)
+            drive.feed(1)
+            drive.bad(3)
+
+        [message] = [record.getMessage() for record in caplog.records if "disarmed" in record.getMessage()]
+        assert "too few satellites" not in message
 
 
 class TestModes:

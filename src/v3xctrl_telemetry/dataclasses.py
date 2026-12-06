@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, field
 from enum import IntEnum, StrEnum
+from pathlib import Path
 
 
 class GpsProtocol(StrEnum):
@@ -184,6 +185,7 @@ class GpsFix:
     pdop: float = 0.0
     fix_ok: bool = False  # receiver considers the fix within its configured masks
     position_valid: bool = False  # receiver did not flag lat/lon/height as invalid
+    itow_ms: int = 0  # GPS time of week when the fix was taken, rolls over every Sunday
 
 
 @dataclass
@@ -210,6 +212,17 @@ class TelemetryRates:
     videocore: float = 1.0
     services: float = 0.2
     modem: float = 1.0
+
+
+@dataclass
+class GpsTrackSettings:
+    """GPX track logging, as configured under `telemetry.gps.track`."""
+
+    mode: GpsTrackMode = GpsTrackMode.OFF
+    directory: Path = Path("/data/recordings")
+    min_satellites: int = 6
+    interval: float = 1.0  # s
+    min_distance: float = 1.0  # m
 
 
 @dataclass

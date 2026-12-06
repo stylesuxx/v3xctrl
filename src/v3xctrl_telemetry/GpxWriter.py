@@ -1,5 +1,6 @@
 import logging
 import os
+import time
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
@@ -9,7 +10,7 @@ from v3xctrl_telemetry.dataclasses import GpsFix, GpsFixType
 
 logger = logging.getLogger(__name__)
 
-FSYNC_EVERY_POINTS = 10  # a full fsync per point at 1Hz is needless f2fs/SD wear
+FSYNC_INTERVAL_SECONDS = 10.0  # an fsync per point is needless f2fs/SD wear at 5Hz
 
 # GPX only knows none/2d/3d/dgps/pps; NAV-PVT's dead reckoning modes have no equivalent
 _GPX_FIX_TYPES = {
@@ -18,11 +19,14 @@ _GPX_FIX_TYPES = {
     GpsFixType.GNSS_DEAD_RECKONING: "3d",
 }
 
+# tpx (logiqx, carries hAcc) stays out of schemaLocation: its published xsd declares another
+# namespace than its docs, and GPX checks extensions laxly anyway
 _HEADER = """<?xml version="1.0" encoding="UTF-8"?>
 <gpx version="1.1" creator="v3xctrl"
   xmlns="http://www.topografix.com/GPX/1/1"
   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
   xmlns:gpxtpx="http://www.garmin.com/xmlschemas/TrackPointExtension/v2"
+  xmlns:tpx="http://logiqx.github.io/gpx-ideas/xmlschemas/logiqx/tpx/1/0"
   xsi:schemaLocation="http://www.topografix.com/GPX/1/1 http://www.topografix.com/GPX/1/1/gpx.xsd\
  http://www.garmin.com/xmlschemas/TrackPointExtension/v2\
  https://www8.garmin.com/xmlschemas/TrackPointExtensionv2.xsd">
@@ -56,13 +60,13 @@ class GpxWriter:
         self._file: TextIO | None = None
         self._segment_open = False
         self._closed = False
-        self._points_since_sync = 0
+        self._last_sync = 0.0
 
     @property
     def path(self) -> Path | None:
         return self._path
 
-    def add_point(self, fix: GpsFix) -> None:
+    def add_point(self, fix: GpsFix, moment: datetime) -> None:
         if self._closed:
             return
 
@@ -71,13 +75,13 @@ class GpxWriter:
             file.write(_SEGMENT_OPEN)
             self._segment_open = True
 
-        file.write(self._to_trkpt(fix))
+        file.write(self._to_trkpt(fix, moment))
         file.flush()
 
-        self._points_since_sync += 1
-        if self._points_since_sync >= FSYNC_EVERY_POINTS:
+        now = time.monotonic()
+        if now - self._last_sync >= FSYNC_INTERVAL_SECONDS:
             os.fsync(file.fileno())
-            self._points_since_sync = 0
+            self._last_sync = now
 
     def break_segment(self) -> None:
         """Signal a coverage gap, so viewers draw no line across it."""
@@ -124,17 +128,18 @@ class GpxWriter:
 
         self._file = file
         self._segment_open = True
+        self._last_sync = time.monotonic()
         logger.info("GPX: opened track %s", self._path)
 
         return file
 
     @staticmethod
-    def _to_trkpt(fix: GpsFix) -> str:
+    def _to_trkpt(fix: GpsFix, moment: datetime) -> str:
         """Child order is fixed by the GPX 1.1 schema sequence, not a preference."""
         return (
             f'      <trkpt lat="{fix.lat:.7f}" lon="{fix.lng:.7f}">\n'
             f"        <ele>{fix.altitude:.2f}</ele>\n"
-            f"        <time>{_isoformat(datetime.now(UTC))}</time>\n"
+            f"        <time>{_isoformat(moment)}</time>\n"
             f"        <fix>{_GPX_FIX_TYPES.get(fix.fix_type, 'none')}</fix>\n"
             f"        <sat>{fix.satellites}</sat>\n"
             f"        <pdop>{fix.pdop:.2f}</pdop>\n"
@@ -143,6 +148,9 @@ class GpxWriter:
             f"            <gpxtpx:speed>{fix.ground_speed:.2f}</gpxtpx:speed>\n"
             f"            <gpxtpx:course>{fix.heading:.1f}</gpxtpx:course>\n"
             f"          </gpxtpx:TrackPointExtension>\n"
+            f"          <tpx:extras>\n"
+            f"            <tpx:hacc>{fix.horizontal_accuracy:.2f}</tpx:hacc>\n"
+            f"          </tpx:extras>\n"
             f"        </extensions>\n"
             f"      </trkpt>\n"
         )

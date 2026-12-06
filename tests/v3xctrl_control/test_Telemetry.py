@@ -24,6 +24,7 @@ from v3xctrl_telemetry.dataclasses import (  # noqa: E402
     CellInfo,
     GpsFix,
     GpsTrackMode,
+    GpsTrackSettings,
     GstFlags,
     LocationInfo,
     ModemState,
@@ -108,7 +109,12 @@ def _make_telemetry(
         track_logger_class = stack.enter_context(patch(TRACK_LOGGER_PATCH))
 
         # gps_rate_hz drives both module config and collector interval
-        telemetry = Telemetry("/dev/modem", gps_rate_hz=100, gps_track_mode=track_mode, rates=rates)
+        telemetry = Telemetry(
+            "/dev/modem",
+            gps_rate_hz=100,
+            gps_track=GpsTrackSettings(mode=track_mode),
+            rates=rates,
+        )
 
         try:
             yield Fixture(telemetry, sources, source_classes, track_logger_class)
@@ -225,24 +231,24 @@ class TestGpsTrackWiring(unittest.TestCase):
         fixture.track_logger_class.assert_not_called()
 
     def test_track_logger_gets_the_configured_settings(self) -> None:
+        settings = GpsTrackSettings(
+            mode=GpsTrackMode.ALWAYS,
+            directory=Path("/data/tracks"),
+            min_satellites=7,
+            interval=2.5,
+            min_distance=3.0,
+        )
         with patch(TRACK_LOGGER_PATCH) as track_logger_class:
-            Telemetry(
-                "/dev/modem",
-                gps_track_mode=GpsTrackMode.ALWAYS,
-                gps_track_path="/data/tracks",
-                gps_track_min_satellites=7,
-                gps_track_interval=2.5,
-                gps_track_min_distance=3.0,
-            )
+            Telemetry("/dev/modem", gps_track=settings)
 
-        track_logger_class.assert_called_once_with(Path("/data/tracks"), GpsTrackMode.ALWAYS, 7, 2.5, 3.0)
+        track_logger_class.assert_called_once_with(settings)
 
     def test_new_fixes_reach_the_track_logger(self) -> None:
         fix = GpsFix(lat=52.52, lng=13.405)
         with _make_telemetry(track_mode=GpsTrackMode.ALWAYS) as fixture:
             gps = fixture.sources["UBXGpsTelemetry"]
             gps.update.return_value = True
-            gps.get_fix.return_value = fix
+            gps.get_new_fixes.return_value = [fix]
             track_logger = fixture.track_logger_class.return_value
 
             fixture.telemetry.start()
@@ -255,7 +261,7 @@ class TestGpsTrackWiring(unittest.TestCase):
         with _make_telemetry(track_mode=GpsTrackMode.ALWAYS) as fixture:
             gps = fixture.sources["UBXGpsTelemetry"]
             gps.update.return_value = True
-            gps.get_fix.return_value = GpsFix()
+            gps.get_new_fixes.return_value = [GpsFix()]
             gps.get_state.return_value = LocationInfo(lat=48.1, lng=11.5)
 
             fixture.telemetry.start()

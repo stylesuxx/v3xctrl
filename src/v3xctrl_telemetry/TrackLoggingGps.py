@@ -12,10 +12,6 @@ class TrackLoggingGps:
 
     The logger is owned by `Telemetry`, not by this wrapper: the collector rebuilds its source
     when the device disappears, and the open track has to outlive that.
-
-    `update()` drains every pending NAV-PVT but `get_fix()` only returns the last, so if the
-    collector falls behind, intermediate fixes are skipped. Harmless, points are decimated to
-    1Hz anyway.
     """
 
     def __init__(self, gps: GpsTelemetry, track_logger: GpsTrackLogger) -> None:
@@ -26,15 +22,16 @@ class TrackLoggingGps:
     def update(self) -> bool:
         updated = self._gps.update()
 
-        # a poll that read nothing still returns the previous fix, which must not count twice
-        fix = self._gps.get_fix()
-        if not updated or fix is None:
+        # GPS and collector tick at the same rate on separate clocks, so one poll can read two
+        fixes = self._gps.get_new_fixes()
+        if not fixes:
             return updated
 
         # the collector treats any exception as a GPS failure and tears the source down, so a
         # full disk would otherwise take live GPS telemetry with it
         try:
-            self._track_logger.add_fix(fix)
+            for fix in fixes:
+                self._track_logger.add_fix(fix)
         except OSError as exc:
             if not self._warned:
                 logger.warning("GPS track: writing failed, telemetry unaffected: %s", exc)

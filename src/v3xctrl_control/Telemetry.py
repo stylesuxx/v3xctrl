@@ -11,13 +11,13 @@ transport.
 import logging
 import time
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any, TypeVar
 
 from v3xctrl_telemetry import GpsProtocol
 from v3xctrl_telemetry.BatteryTelemetry import BatteryState, BatteryTelemetry
 from v3xctrl_telemetry.dataclasses import (
     GpsTrackMode,
+    GpsTrackSettings,
     GstFlags,
     LocationInfo,
     ModemState,
@@ -54,16 +54,13 @@ class Telemetry:
         gps_path: str = "/dev/serial0",
         gps_rate_hz: int = 5,
         gps_protocol: GpsProtocol = GpsProtocol.UBLOX,
-        gps_track_mode: GpsTrackMode = GpsTrackMode.OFF,
-        gps_track_path: str = "/data/recordings",
-        gps_track_min_satellites: int = 6,
-        gps_track_interval: float = 1.0,
-        gps_track_min_distance: float = 1.0,
+        gps_track: GpsTrackSettings | None = None,
         rates: TelemetryRates | None = None,
     ) -> None:
         # gps_protocol is accepted for forward compatibility; today only UBLOX is wired
         del gps_protocol
 
+        gps_track = gps_track if gps_track is not None else GpsTrackSettings()
         rates = rates if rates is not None else TelemetryRates()
         self._store = TelemetryStore()
         self._collectors: list[TelemetryCollector[Any]] = []
@@ -95,14 +92,8 @@ class Telemetry:
         # Owned here rather than by the GPS source, so an open track survives the collector
         # rebuilding a GPS that dropped off the bus
         self._track_logger: GpsTrackLogger | None = None
-        if gps_track_mode is not GpsTrackMode.OFF:
-            self._track_logger = GpsTrackLogger(
-                Path(gps_track_path),
-                gps_track_mode,
-                gps_track_min_satellites,
-                gps_track_interval,
-                gps_track_min_distance,
-            )
+        if gps_track.mode is not GpsTrackMode.OFF:
+            self._track_logger = GpsTrackLogger(gps_track)
 
         track_logger = self._track_logger
 

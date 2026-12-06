@@ -5,6 +5,7 @@ cut its bytes short.
 """
 
 import xml.etree.ElementTree as ElementTree
+from datetime import UTC, datetime
 
 import pytest
 
@@ -13,12 +14,13 @@ from v3xctrl_telemetry.dataclasses import GpsFix, GpsFixType
 from v3xctrl_telemetry.GpxWriter import GpxWriter, RepairResult, repair_track
 
 _GPX_NS = "{http://www.topografix.com/GPX/1/1}"
+_MOMENT = datetime(2026, 12, 6, 12, 0, tzinfo=UTC)
 
 
 def _write_track(directory, points=3, break_after=None):
     writer = GpxWriter(directory)
     for index in range(points):
-        writer.add_point(GpsFix(lat=52.52 + index * 0.0001, lng=13.405, fix_type=GpsFixType.FIX_3D))
+        writer.add_point(GpsFix(lat=52.52 + index * 0.0001, lng=13.405, fix_type=GpsFixType.FIX_3D), _MOMENT)
         if index == break_after:
             writer.break_segment()
     writer.close()

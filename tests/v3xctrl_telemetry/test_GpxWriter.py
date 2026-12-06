@@ -1,7 +1,7 @@
 """Tests for GpxWriter."""
 
 import xml.etree.ElementTree as ElementTree
-from datetime import datetime
+from datetime import UTC, datetime
 
 import pytest
 
@@ -9,7 +9,9 @@ from v3xctrl_telemetry.dataclasses import GpsFix, GpsFixType
 from v3xctrl_telemetry.GpxWriter import GpxWriter
 
 _GPX_NS = "{http://www.topografix.com/GPX/1/1}"
-_TPX_NS = "{http://www.garmin.com/xmlschemas/TrackPointExtension/v2}"
+_GARMIN_NS = "{http://www.garmin.com/xmlschemas/TrackPointExtension/v2}"
+_TPX_NS = "{http://logiqx.github.io/gpx-ideas/xmlschemas/logiqx/tpx/1/0}"
+_MOMENT = datetime(2026, 12, 6, 12, 0, 1, 250_000, tzinfo=UTC)
 
 
 def _make_fix(**overrides):
@@ -47,7 +49,7 @@ class TestFileCreation:
         assert list(tmp_path.iterdir()) == []
 
     def test_first_point_creates_named_file(self, writer, tmp_path):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
 
         assert writer.path.parent == tmp_path
@@ -65,12 +67,12 @@ class TestFileCreation:
         monkeypatch.setattr("v3xctrl_telemetry.GpxWriter.datetime", _FrozenDatetime)
 
         first = GpxWriter(tmp_path)
-        first.add_point(_make_fix())
+        first.add_point(_make_fix(), _MOMENT)
         first.close()
         first_bytes = first.path.read_bytes()
 
         second = GpxWriter(tmp_path)
-        second.add_point(_make_fix())
+        second.add_point(_make_fix(), _MOMENT)
         second.close()
 
         assert first.path != second.path
@@ -81,7 +83,7 @@ class TestFileCreation:
         target = tmp_path / "recordings"
         writer = GpxWriter(target)
 
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
 
         assert target.is_dir()
@@ -89,7 +91,7 @@ class TestFileCreation:
 
 class TestDocumentStructure:
     def test_output_parses(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
 
         root = _parse(writer)
@@ -98,7 +100,7 @@ class TestDocumentStructure:
         assert root.get("version") == "1.1"
 
     def test_metadata_precedes_track(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
 
         children = [child.tag for child in _parse(writer)]
@@ -106,7 +108,7 @@ class TestDocumentStructure:
         assert children == [f"{_GPX_NS}metadata", f"{_GPX_NS}trk"]
 
     def test_trkpt_children_follow_schema_sequence(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
 
         point = _parse(writer).find(f"{_GPX_NS}trk/{_GPX_NS}trkseg/{_GPX_NS}trkpt")
@@ -115,7 +117,7 @@ class TestDocumentStructure:
         assert tags == ["ele", "time", "fix", "sat", "pdop", "extensions"]
 
     def test_position_is_written_as_attributes(self, writer):
-        writer.add_point(_make_fix(lat=48.858844, lng=2.294351))
+        writer.add_point(_make_fix(lat=48.858844, lng=2.294351), _MOMENT)
         writer.close()
 
         point = _parse(writer).find(f"{_GPX_NS}trk/{_GPX_NS}trkseg/{_GPX_NS}trkpt")
@@ -124,7 +126,7 @@ class TestDocumentStructure:
         assert float(point.get("lon")) == pytest.approx(2.294351)
 
     def test_values_land_in_the_right_elements(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
 
         point = _parse(writer).find(f"{_GPX_NS}trk/{_GPX_NS}trkseg/{_GPX_NS}trkpt")
@@ -135,22 +137,31 @@ class TestDocumentStructure:
         assert float(point.findtext(f"{_GPX_NS}pdop")) == pytest.approx(1.75)
 
     def test_speed_and_course_go_into_extensions(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
 
         point = _parse(writer).find(f"{_GPX_NS}trk/{_GPX_NS}trkseg/{_GPX_NS}trkpt")
-        extension = point.find(f"{_GPX_NS}extensions/{_TPX_NS}TrackPointExtension")
+        extension = point.find(f"{_GPX_NS}extensions/{_GARMIN_NS}TrackPointExtension")
 
-        assert float(extension.findtext(f"{_TPX_NS}speed")) == pytest.approx(5.0)
-        assert float(extension.findtext(f"{_TPX_NS}course")) == pytest.approx(87.5)
+        assert float(extension.findtext(f"{_GARMIN_NS}speed")) == pytest.approx(5.0)
+        assert float(extension.findtext(f"{_GARMIN_NS}course")) == pytest.approx(87.5)
 
-    def test_time_is_utc_with_a_z_suffix(self, writer):
-        writer.add_point(_make_fix())
+    def test_horizontal_accuracy_goes_into_the_tpx_extension(self, writer):
+        writer.add_point(_make_fix(), _MOMENT)
+        writer.close()
+
+        point = _parse(writer).find(f"{_GPX_NS}trk/{_GPX_NS}trkseg/{_GPX_NS}trkpt")
+        extras = point.find(f"{_GPX_NS}extensions/{_TPX_NS}extras")
+
+        assert float(extras.findtext(f"{_TPX_NS}hacc")) == pytest.approx(2.5)
+
+    def test_time_is_the_given_moment_in_utc_with_a_z_suffix(self, writer):
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
 
         point = _parse(writer).find(f"{_GPX_NS}trk/{_GPX_NS}trkseg/{_GPX_NS}trkpt")
 
-        assert point.findtext(f"{_GPX_NS}time").endswith("Z")
+        assert point.findtext(f"{_GPX_NS}time") == "2026-12-06T12:00:01.250Z"
 
     @pytest.mark.parametrize(
         ("fix_type", "expected"),
@@ -164,7 +175,7 @@ class TestDocumentStructure:
         ],
     )
     def test_fix_type_maps_to_the_gpx_enum(self, writer, fix_type, expected):
-        writer.add_point(_make_fix(fix_type=fix_type))
+        writer.add_point(_make_fix(fix_type=fix_type), _MOMENT)
         writer.close()
 
         point = _parse(writer).find(f"{_GPX_NS}trk/{_GPX_NS}trkseg/{_GPX_NS}trkpt")
@@ -174,9 +185,9 @@ class TestDocumentStructure:
 
 class TestSegments:
     def test_break_then_point_opens_a_second_segment(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.break_segment()
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
 
         segments = _parse(writer).findall(f"{_GPX_NS}trk/{_GPX_NS}trkseg")
@@ -185,7 +196,7 @@ class TestSegments:
         assert all(len(segment) == 1 for segment in segments)
 
     def test_break_before_close_leaves_no_empty_segment(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.break_segment()
         writer.close()
 
@@ -194,7 +205,7 @@ class TestSegments:
         assert len(segments) == 1
 
     def test_repeated_breaks_do_not_stack_closing_tags(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.break_segment()
         writer.break_segment()
         writer.close()
@@ -210,7 +221,7 @@ class TestSegments:
 
 class TestClose:
     def test_close_twice_is_a_noop(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
         before = writer.path.read_bytes()
 
@@ -219,17 +230,17 @@ class TestClose:
         assert writer.path.read_bytes() == before
 
     def test_point_after_close_is_dropped(self, writer, tmp_path):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
         before = writer.path.read_bytes()
 
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
 
         assert writer.path.read_bytes() == before
         assert len(list(tmp_path.iterdir())) == 1
 
     def test_break_after_close_is_a_noop(self, writer):
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
         writer.close()
         before = writer.path.read_bytes()
 
@@ -241,16 +252,18 @@ class TestClose:
 class TestDurability:
     def test_points_are_readable_before_close(self, writer):
         """A killed process must leave the points it already wrote on disk."""
-        writer.add_point(_make_fix())
+        writer.add_point(_make_fix(), _MOMENT)
 
         assert "</trkpt>" in writer.path.read_text(encoding="utf-8")
 
     def test_fsync_runs_on_the_configured_interval(self, writer, monkeypatch):
         synced = []
+        now = [0.0]
         monkeypatch.setattr("v3xctrl_telemetry.GpxWriter.os.fsync", lambda fd: synced.append(fd))
-        monkeypatch.setattr("v3xctrl_telemetry.GpxWriter.FSYNC_EVERY_POINTS", 3)
+        monkeypatch.setattr("v3xctrl_telemetry.GpxWriter.time.monotonic", lambda: now[0])
 
-        for _ in range(6):
-            writer.add_point(_make_fix())
+        for moment in (0.0, 4.0, 8.0, 10.0, 15.0, 20.0):
+            now[0] = moment
+            writer.add_point(_make_fix(), _MOMENT)
 
         assert len(synced) == 2

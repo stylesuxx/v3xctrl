@@ -46,12 +46,12 @@ class UBXGpsTelemetry(GpsTelemetry):
             "CFG_MSGOUT_UBX_NAV_PVT_UART1": 1,
             "CFG_RATE_MEAS": 1000 // rate_hz,
         }
-        self._fix: GpsFix | None = None
+        self._new_fixes: list[GpsFix] = []
         self._serial = self._configure_module()
         self._reader = UBXReader(self._serial)
 
-    def get_fix(self) -> GpsFix | None:
-        return self._fix
+    def get_new_fixes(self) -> list[GpsFix]:
+        return self._new_fixes
 
     @staticmethod
     def _to_fix(msg: UBXMessage, fix_type: GpsFixType) -> GpsFix:
@@ -68,10 +68,12 @@ class UBXGpsTelemetry(GpsTelemetry):
             pdop=msg.pDOP,
             fix_ok=bool(msg.gnssFixOk),
             position_valid=not msg.invalidLlh,
+            itow_ms=msg.iTOW,
         )
 
     def update(self) -> bool:
-        updated = False
+        # a fresh list per poll, so nothing piles up when no track logger collects the fixes
+        self._new_fixes = []
         while self._serial.in_waiting:
             _, msg = self._reader.read()
             if msg is None:
@@ -90,13 +92,12 @@ class UBXGpsTelemetry(GpsTelemetry):
                         self._state.lng = msg.lon
                         self._state.speed = msg.gSpeed * 3.6 / 1000.0
 
-                    self._fix = self._to_fix(msg, self._state.fix_type)
-                    updated = True
+                    self._new_fixes.append(self._to_fix(msg, self._state.fix_type))
 
                 case _ if msg.identity.startswith(UBXMessageId.INF_PREFIX):
                     logger.warning("GPS: module message: %s", getattr(msg, "msgContent", msg.identity))
 
-        return updated
+        return bool(self._new_fixes)
 
     def _open_at_baud(self, baudrate: int) -> serial.Serial | None:
         """Open port and confirm UBX data is present at this baud rate via raw byte check."""

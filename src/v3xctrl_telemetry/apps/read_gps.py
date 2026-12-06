@@ -15,7 +15,6 @@ while True:
     if gps.update():
         now = time.time()
         state = gps.get_state()
-        fix = gps.get_fix()
 
         interval = f"{(now - last_time) * 1000:.0f}ms" if last_time is not None else "---"
         last_time = now
@@ -27,9 +26,10 @@ while True:
         stamp = f"{time.strftime('%H:%M:%S')}.{int(now % 1 * 1000):03d}"
         logger.info("[%s] (+%s) %s%s", stamp, interval, state, marker)
 
-        if fix is not None:
+        for fix in gps.get_new_fixes():
             logger.info(
-                "    alt=%.1fm head=%.1f° hAcc=%.1fm pDOP=%.2f fixOk=%s posValid=%s",
+                "    iTOW=%dms alt=%.1fm head=%.1f° hAcc=%.1fm pDOP=%.2f fixOk=%s posValid=%s",
+                fix.itow_ms,
                 fix.altitude,
                 fix.heading,
                 fix.horizontal_accuracy,

@@ -18,6 +18,7 @@ import time
 import traceback
 import types
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import assert_never
 
 from rpi_servo_pwm import HardwarePWM
@@ -35,8 +36,7 @@ from v3xctrl_gst import ControlClient
 from v3xctrl_helper import Address
 from v3xctrl_tcp import Transport
 from v3xctrl_tcp.TcpTunnel import TcpTunnel
-from v3xctrl_telemetry import GpsProtocol, TelemetryRates
-from v3xctrl_telemetry.dataclasses import GpsTrackMode
+from v3xctrl_telemetry import GpsProtocol, GpsTrackMode, GpsTrackSettings, TelemetryRates
 
 logger = logging.getLogger(__name__)
 
@@ -203,8 +203,8 @@ parser.add_argument(
 )
 parser.add_argument(
     "--gps-track-path",
-    type=str,
-    default="/data/recordings",
+    type=Path,
+    default=Path("/data/recordings"),
     help="Directory GPX tracks are written to (default: /data/recordings)",
 )
 parser.add_argument(
@@ -303,11 +303,13 @@ telemetry = TelemetryHandler(
     gps_path=args.gps_path,
     gps_rate_hz=args.gps_rate_hz,
     gps_protocol=GpsProtocol(args.gps_protocol),
-    gps_track_mode=args.gps_track_mode,
-    gps_track_path=args.gps_track_path,
-    gps_track_min_satellites=args.gps_track_min_satellites,
-    gps_track_interval=args.gps_track_interval,
-    gps_track_min_distance=args.gps_track_min_distance,
+    gps_track=GpsTrackSettings(
+        mode=args.gps_track_mode,
+        directory=args.gps_track_path,
+        min_satellites=args.gps_track_min_satellites,
+        interval=args.gps_track_interval,
+        min_distance=args.gps_track_min_distance,
+    ),
     rates=TelemetryRates(
         battery=args.telemetry_update_rate_battery,
         gst=args.telemetry_update_rate_gst,
