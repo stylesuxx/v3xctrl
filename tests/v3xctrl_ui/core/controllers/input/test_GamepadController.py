@@ -102,10 +102,12 @@ class TestGamepadController(unittest.TestCase):
         mock_js1 = MagicMock()
         mock_js1.get_init.return_value = False
         mock_js1.get_guid.return_value = "guid1"
+        mock_js1.get_numaxes.return_value = 2
 
         mock_js2 = MagicMock()
         mock_js2.get_init.return_value = True
         mock_js2.get_guid.return_value = "guid2"
+        mock_js2.get_numaxes.return_value = 2
 
         mock_joystick_cls.side_effect = [mock_js1, mock_js2]
 
@@ -154,6 +156,7 @@ class TestGamepadController(unittest.TestCase):
         mock_js = MagicMock()
         mock_js.get_init.return_value = True
         mock_js.get_guid.return_value = "guid1"
+        mock_js.get_numaxes.return_value = 2
         mock_joystick_cls.return_value = mock_js
 
         # Set up initial state with active gamepad
@@ -198,6 +201,7 @@ class TestGamepadController(unittest.TestCase):
         mock_js = MagicMock()
         mock_js.get_init.return_value = True
         mock_js.get_guid.return_value = "guid1"
+        mock_js.get_numaxes.return_value = 2
         mock_joystick_cls.return_value = mock_js
 
         # Set previous guids to match current
@@ -220,6 +224,74 @@ class TestGamepadController(unittest.TestCase):
 
         # Observer should not be called since no changes occurred
         observer.assert_not_called()
+
+    def _run_once_with_axis_counts(self, axis_counts: list[int]) -> dict:
+        joysticks = []
+        for index, axis_count in enumerate(axis_counts):
+            joystick = MagicMock()
+            joystick.get_guid.return_value = f"guid{index}"
+            joystick.get_numaxes.return_value = axis_count
+            joysticks.append(joystick)
+
+        observer = MagicMock()
+        self.mgr.add_observer(observer)
+        self.mgr._previous_guids = {"force_observer_call"}
+
+        with (
+            patch(
+                "v3xctrl_ui.core.controllers.input.GamepadController.pygame.joystick.get_count",
+                return_value=len(joysticks),
+            ),
+            patch(
+                "v3xctrl_ui.core.controllers.input.GamepadController.pygame.joystick.Joystick",
+                side_effect=joysticks,
+            ),
+            patch(
+                "v3xctrl_ui.core.controllers.input.GamepadController.pygame.time.wait",
+                side_effect=lambda *args: self.mgr.stop(),
+            ),
+        ):
+            self.mgr.run()
+
+        observer.assert_called_once()
+        return observer.call_args[0][0]
+
+    def test_run_skips_device_without_axes(self, mock_js_init):
+        self.assertEqual(self._run_once_with_axis_counts([0]), {})
+
+    def test_run_skips_device_with_one_axis(self, mock_js_init):
+        self.assertEqual(self._run_once_with_axis_counts([1]), {})
+
+    def test_run_lists_device_with_two_axes(self, mock_js_init):
+        self.assertEqual(list(self._run_once_with_axis_counts([2])), ["guid0"])
+
+    def test_run_keeps_gamepad_next_to_skipped_device(self, mock_js_init):
+        self.assertEqual(list(self._run_once_with_axis_counts([1, 4])), ["guid1"])
+
+    @patch("v3xctrl_ui.core.controllers.input.GamepadController.pygame.joystick.get_count", return_value=1)
+    @patch("v3xctrl_ui.core.controllers.input.GamepadController.pygame.joystick.Joystick")
+    @patch("v3xctrl_ui.core.controllers.input.GamepadController.pygame.time.wait")
+    def test_run_reports_skipped_device_once(self, mock_wait, mock_joystick_cls, mock_get_count, mock_js_init):
+        joystick = MagicMock()
+        joystick.get_guid.return_value = "keyboard"
+        joystick.get_numaxes.return_value = 1
+        mock_joystick_cls.return_value = joystick
+
+        iteration_count = 0
+
+        def stop_after_third(*args):
+            nonlocal iteration_count
+            iteration_count += 1
+            if iteration_count >= 3:
+                self.mgr.stop()
+
+        mock_wait.side_effect = stop_after_third
+
+        with self.assertLogs("v3xctrl_ui.core.controllers.input.GamepadController", level="DEBUG") as captured:
+            self.mgr.run()
+
+        skip_messages = [line for line in captured.output if "Skipping" in line]
+        self.assertEqual(len(skip_messages), 1)
 
     def test_get_gamepad_returns_specific_gamepad(self, mock_js_init):
         mock_js = MagicMock()

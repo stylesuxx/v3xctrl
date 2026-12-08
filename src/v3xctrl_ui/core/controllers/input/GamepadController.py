@@ -29,6 +29,10 @@ logger = logging.getLogger(__name__)
 
 class GamepadController(threading.Thread):
     REFRESH_INTERVAL_MS = 1000
+    # Steering and throttle each need their own axis. Devices with fewer can
+    # never finish calibration, e.g. a keyboard's System Control interface that
+    # udev tags as a joystick.
+    MINIMUM_AXIS_COUNT = 2
 
     def __init__(self) -> None:
         super().__init__(daemon=True)
@@ -44,6 +48,7 @@ class GamepadController(threading.Thread):
         self._active_settings: dict[str, Any] | None = None
 
         self._previous_guids: set[str] = set()
+        self._previous_skipped_guids: set[str] = set()
 
         self._stop_event = threading.Event()
 
@@ -51,16 +56,28 @@ class GamepadController(threading.Thread):
         while not self._stop_event.is_set():
             try:
                 gamepads: dict[str, JoystickType] = {}
+                skipped_guids: set[str] = set()
                 for i in range(pygame.joystick.get_count()):
                     try:
                         js = pygame.joystick.Joystick(i)
                         guid = js.get_guid()
+
+                        if js.get_numaxes() < self.MINIMUM_AXIS_COUNT:
+                            if guid not in self._previous_skipped_guids:
+                                logger.debug(
+                                    f"Skipping {js.get_name()}: {js.get_numaxes()} axes, "
+                                    f"needs {self.MINIMUM_AXIS_COUNT}"
+                                )
+                            skipped_guids.add(guid)
+                            continue
 
                         if guid not in gamepads:
                             gamepads[guid] = js
 
                     except pygame.error:
                         continue
+
+                self._previous_skipped_guids = skipped_guids
 
                 guids = set(gamepads.keys())
                 if guids != self._previous_guids:
