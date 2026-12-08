@@ -77,7 +77,7 @@ class TestInputController(unittest.TestCase):
         mock_keyaxis_cls.side_effect = [mock_throttle_handler, mock_steering_handler]
         mock_throttle_handler.update.return_value = 0.8
         mock_steering_handler.update.return_value = -0.5
-        mock_gamepad.read_inputs.return_value = None
+        mock_gamepad.read_drive_inputs.return_value = None
 
         mock_pressed_keys = MagicMock()
         mock_pygame.key.get_pressed.return_value = mock_pressed_keys
@@ -102,7 +102,7 @@ class TestInputController(unittest.TestCase):
         mock_steering_handler.update.return_value = 0.2
 
         gamepad_inputs = {"steering": 0.9, "throttle": 0.7, "brake": 0.1}
-        mock_gamepad.read_inputs.return_value = gamepad_inputs
+        mock_gamepad.read_drive_inputs.return_value = gamepad_inputs
 
         input_manager = InputController(self.settings)
 
@@ -113,7 +113,7 @@ class TestInputController(unittest.TestCase):
 
     def test_read_inputs_missing_key_handlers(self, mock_pygame, mock_keyaxis_cls, mock_gamepad_cls):
         mock_gamepad, _, _ = self._setup_mocks(mock_pygame, mock_keyaxis_cls, mock_gamepad_cls)
-        mock_gamepad.read_inputs.return_value = None
+        mock_gamepad.read_drive_inputs.return_value = None
 
         input_manager = InputController(build_settings())
 
@@ -215,7 +215,7 @@ class TestInputController(unittest.TestCase):
         mock_keyaxis_cls.side_effect = [mock_throttle_handler, mock_steering_handler]
 
         gamepad_inputs = {"steering": 0.5, "throttle": 0.8, "brake": 0.0}
-        mock_gamepad.read_inputs.return_value = gamepad_inputs
+        mock_gamepad.read_drive_inputs.return_value = gamepad_inputs
 
         input_manager = InputController(self.settings)
 
@@ -231,7 +231,7 @@ class TestInputController(unittest.TestCase):
         mock_keyaxis_cls.side_effect = [mock_throttle_handler, mock_steering_handler]
 
         gamepad_inputs = {"steering": -0.3, "throttle": 0.6, "brake": 1.0}
-        mock_gamepad.read_inputs.return_value = gamepad_inputs
+        mock_gamepad.read_drive_inputs.return_value = gamepad_inputs
 
         input_manager = InputController(self.settings)
 
