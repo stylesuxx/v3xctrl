@@ -19,6 +19,27 @@ private const val GST_RECORDING_BIT = 0x01
 private const val GST_UDP_OVERRUN_BIT = 0x02
 
 /**
+ * UBX-NAV-PVT fix type values, extended with NO_HARDWARE for when GPS is absent.
+ * Mirrors GpsFixType in src/v3xctrl_telemetry/dataclasses.py.
+ */
+enum class GpsFixType(val value: Int) {
+    NO_HARDWARE(-1),
+    NO_FIX(0),
+    DEAD_RECKONING(1),
+    FIX_2D(2),
+    FIX_3D(3),
+    GNSS_DEAD_RECKONING(4);
+
+    /** Fix types from dead reckoning upwards report a position. */
+    val hasPosition: Boolean
+        get() = value >= DEAD_RECKONING.value
+
+    companion object {
+        fun fromValue(value: Int): GpsFixType = entries.firstOrNull { it.value == value } ?: NO_HARDWARE
+    }
+}
+
+/**
  * Observable state for the viewer UI.
  * Tracks connection status, latency, and telemetry values.
  */
@@ -47,6 +68,13 @@ class ViewerState {
     var signalRsrq by mutableStateOf<Int?>(null)
     var signalBand by mutableStateOf<String?>(null)
     var signalCellId by mutableStateOf<Int?>(null)
+
+    // GPS telemetry
+    var gpsFixType by mutableStateOf(GpsFixType.NO_HARDWARE)
+    var gpsSpeedKmh by mutableStateOf<Double?>(null)
+    var gpsSatellites by mutableStateOf<Int?>(null)
+    var gpsLatitude by mutableStateOf<Double?>(null)
+    var gpsLongitude by mutableStateOf<Double?>(null)
 
     // Frame drop status
     var isUdpOverrun by mutableStateOf(false)
@@ -127,6 +155,17 @@ class ViewerState {
             signalBand = (cell["band"] as? Number)?.toString()
                 ?: (cell["band"] as? String)
             signalCellId = (cell["id"] as? Number)?.toInt()
+        }
+
+        // Parse GPS telemetry
+        val loc = values["loc"] as? Map<String, Any>
+        if (loc != null) {
+            val fixTypeValue = (loc["fix_type"] as? Number)?.toInt() ?: GpsFixType.NO_HARDWARE.value
+            gpsFixType = GpsFixType.fromValue(fixTypeValue)
+            gpsSpeedKmh = (loc["speed"] as? Number)?.toDouble()
+            gpsSatellites = (loc["satellites"] as? Number)?.toInt()
+            gpsLatitude = (loc["lat"] as? Number)?.toDouble()
+            gpsLongitude = (loc["lng"] as? Number)?.toDouble()
         }
     }
 }

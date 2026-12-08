@@ -55,6 +55,7 @@ import com.v3xctrl.viewer.data.OsdSettings
 import com.v3xctrl.viewer.ui.widgets.DecoderWarning
 import com.v3xctrl.viewer.ui.widgets.FpsCounter
 import com.v3xctrl.viewer.ui.widgets.FrameDropIndicator
+import com.v3xctrl.viewer.ui.widgets.GpsWidget
 import com.v3xctrl.viewer.ui.widgets.LatencyIndicator
 import com.v3xctrl.viewer.ui.widgets.DebugStatsOverlay
 import com.v3xctrl.viewer.ui.widgets.RecordingIndicator
@@ -141,20 +142,38 @@ fun PortraitViewer(
                     )
                 }
 
-                // Signal widget (top-left)
-                if (osdSettings.showSignal) {
-                    SignalStrengthWidget(
-                        rsrp = viewerState.signalRsrp,
-                        rsrq = viewerState.signalRsrq,
-                        band = viewerState.signalBand,
-                        cellId = viewerState.signalCellId,
-                        showIcon = osdSettings.showSignalIcon,
-                        showBand = osdSettings.showSignalBand,
-                        showCellId = osdSettings.showSignalCellId,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .offset(x = 12.dp, y = 12.dp)
-                    )
+                // Signal and GPS widgets, stacked so each one keeps its own height (top-left)
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .offset(x = 12.dp, y = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (osdSettings.showSignal) {
+                        SignalStrengthWidget(
+                            rsrp = viewerState.signalRsrp,
+                            rsrq = viewerState.signalRsrq,
+                            band = viewerState.signalBand,
+                            cellId = viewerState.signalCellId,
+                            showIcon = osdSettings.showSignalIcon,
+                            showBand = osdSettings.showSignalBand,
+                            showCellId = osdSettings.showSignalCellId
+                        )
+                    }
+
+                    if (osdSettings.showGps) {
+                        GpsWidget(
+                            fixType = viewerState.gpsFixType,
+                            speedKmh = viewerState.gpsSpeedKmh,
+                            satellites = viewerState.gpsSatellites,
+                            latitude = viewerState.gpsLatitude,
+                            longitude = viewerState.gpsLongitude,
+                            showIcon = osdSettings.showGpsIcon,
+                            showFix = osdSettings.showGpsFix,
+                            showSatellites = osdSettings.showGpsSatellites,
+                            showSpeed = osdSettings.showGpsSpeed
+                        )
+                    }
                 }
 
                 // Total voltage (top-right corner)
