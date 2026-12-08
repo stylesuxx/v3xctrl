@@ -98,6 +98,13 @@
     <string name="osd_signal_icon">Icon</string>
     <string name="osd_signal_band">Band</string>
     <string name="osd_signal_cell_id">Cell ID</string>
+    <string name="osd_gps">GPS</string>
+    <string name="osd_gps_desc">Show GPS widget, tap it to open the position in a map app</string>
+    <string name="osd_gps_icon">Icon</string>
+    <string name="osd_gps_speed">Speed</string>
+    <string name="osd_gps_fix">Fix Status</string>
+    <string name="osd_gps_satellites">Satellite Count</string>
+    <string name="osd_gps_icon_description">GPS fix status</string>
     <string name="osd_frame_drops">Frame Drops</string>
     <string name="osd_frame_drops_desc">Show warning icon when frames are being dropped</string>
     <string name="osd_fps">FPS Counter</string>
