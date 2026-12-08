@@ -15,7 +15,9 @@ fun AppMenu(
     onNavigateToNetwork: () -> Unit,
     onNavigateToFrequencies: () -> Unit,
     onNavigateToOSD: () -> Unit,
-    onNavigateToControl: () -> Unit = {}
+    onNavigateToControl: () -> Unit = {},
+    onNavigateToAbout: (() -> Unit)? = null,
+    onNavigateToDebug: (() -> Unit)? = null
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -56,5 +58,23 @@ fun AppMenu(
                 onNavigateToOSD()
             }
         )
+        if (onNavigateToDebug != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_debug)) },
+                onClick = {
+                    onDismiss()
+                    onNavigateToDebug()
+                }
+            )
+        }
+        if (onNavigateToAbout != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.menu_about)) },
+                onClick = {
+                    onDismiss()
+                    onNavigateToAbout()
+                }
+            )
+        }
     }
 }

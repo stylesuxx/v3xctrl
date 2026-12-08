@@ -29,7 +29,8 @@ enum class Transport {
 data class GeneralSettings(
     val enableDebugStats: Boolean = false,
     val showPipelineStats: Boolean = true,
-    val showSystemStats: Boolean = true
+    val showSystemStats: Boolean = true,
+    val isDebugMenuUnlocked: Boolean = false
 )
 
 data class NetworkSettings(
@@ -96,6 +97,7 @@ class SettingsDataStore(private val context: Context) {
         private val ENABLE_DEBUG_STATS = booleanPreferencesKey("enable_debug_stats")
         private val SHOW_PIPELINE_STATS = booleanPreferencesKey("show_pipeline_stats")
         private val SHOW_SYSTEM_STATS = booleanPreferencesKey("show_system_stats")
+        private val DEBUG_MENU_UNLOCKED = booleanPreferencesKey("debug_menu_unlocked")
 
         private val RELAY_URL = stringPreferencesKey("relay_url")
         private val SESSION_ID = stringPreferencesKey("session_id")
@@ -159,7 +161,8 @@ class SettingsDataStore(private val context: Context) {
         GeneralSettings(
             enableDebugStats = prefs[ENABLE_DEBUG_STATS] ?: defaults.enableDebugStats,
             showPipelineStats = prefs[SHOW_PIPELINE_STATS] ?: defaults.showPipelineStats,
-            showSystemStats = prefs[SHOW_SYSTEM_STATS] ?: defaults.showSystemStats
+            showSystemStats = prefs[SHOW_SYSTEM_STATS] ?: defaults.showSystemStats,
+            isDebugMenuUnlocked = prefs[DEBUG_MENU_UNLOCKED] ?: defaults.isDebugMenuUnlocked
         )
     }
 
@@ -238,6 +241,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[ENABLE_DEBUG_STATS] = settings.enableDebugStats
             prefs[SHOW_PIPELINE_STATS] = settings.showPipelineStats
             prefs[SHOW_SYSTEM_STATS] = settings.showSystemStats
+            prefs[DEBUG_MENU_UNLOCKED] = settings.isDebugMenuUnlocked
         }
     }
 

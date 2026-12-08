@@ -13,6 +13,12 @@ enum class LatencyStatus(val color: Color) {
     POOR(Color.Red)            // > 75ms
 }
 
+fun latencyStatusFor(oneWayMs: Long): LatencyStatus = when {
+    oneWayMs <= 40 -> LatencyStatus.GOOD
+    oneWayMs <= 75 -> LatencyStatus.ACCEPTABLE
+    else -> LatencyStatus.POOR
+}
+
 // Telemetry bit flags
 private const val SVC_VIDEO_BIT = 0x01
 private const val GST_RECORDING_BIT = 0x01
@@ -111,11 +117,7 @@ class ViewerState {
         val oneWayMs = rttMs / 2
 
         latencyMs = oneWayMs
-        latencyStatus = when {
-            oneWayMs <= 40 -> LatencyStatus.GOOD
-            oneWayMs <= 75 -> LatencyStatus.ACCEPTABLE
-            else -> LatencyStatus.POOR
-        }
+        latencyStatus = latencyStatusFor(oneWayMs)
     }
 
     /**

@@ -36,12 +36,15 @@ import com.v3xctrl.viewer.messages.Role
 import com.v3xctrl.viewer.network.tcp.TcpTunnel
 import com.v3xctrl.viewer.relay.ConnectionResult
 import com.v3xctrl.viewer.relay.RelayConnection
+import com.v3xctrl.viewer.ui.screens.AboutScreen
 import com.v3xctrl.viewer.ui.screens.ControlScreen
+import com.v3xctrl.viewer.ui.screens.DebugScreen
 import com.v3xctrl.viewer.ui.screens.FrequenciesScreen
 import com.v3xctrl.viewer.ui.screens.GeneralScreen
 import com.v3xctrl.viewer.ui.screens.MainScreen
 import com.v3xctrl.viewer.ui.screens.NetworkScreen
 import com.v3xctrl.viewer.ui.screens.OSDScreen
+import com.v3xctrl.viewer.ui.screens.SimulatedViewerScreen
 import com.v3xctrl.viewer.ui.screens.ConnectionInfo
 import com.v3xctrl.viewer.ui.screens.ViewerScreen
 import com.v3xctrl.viewer.ui.theme.V3xctrlTheme
@@ -65,7 +68,10 @@ enum class Screen {
     Frequencies,
     OSD,
     Control,
-    Viewer
+    Viewer,
+    About,
+    Debug,
+    Simulation
 }
 
 private fun parseRelayUrl(url: String): Pair<String, Int> {
@@ -477,8 +483,43 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // Kept alive like the viewer, so OSD settings can be changed mid-simulation
+                    if (currentScreen == Screen.Simulation || backStack.contains(Screen.Simulation)) {
+                        SimulatedViewerScreen(
+                            osdSettings = osdSettings,
+                            generalSettings = generalSettings,
+                            controlSettings = controlSettings,
+                            onBack = { navigateBack() },
+                            onNavigateToGeneral = { navigateTo(Screen.General) },
+                            onNavigateToNetwork = { navigateTo(Screen.Network) },
+                            onNavigateToFrequencies = { navigateTo(Screen.Frequencies) },
+                            onNavigateToOSD = { navigateTo(Screen.OSD) },
+                            onNavigateToControl = { navigateTo(Screen.Control) }
+                        )
+                    }
+
                     when (currentScreen) {
                         Screen.Viewer -> { /* rendered above */ }
+                        Screen.Simulation -> { /* rendered above */ }
+                        Screen.About -> AboutScreen(
+                            isDebugMenuUnlocked = generalSettings.isDebugMenuUnlocked,
+                            onUnlockDebugMenu = {
+                                scope.launch {
+                                    settingsDataStore.updateGeneralSettings(generalSettings.copy(isDebugMenuUnlocked = true))
+                                }
+                            },
+                            onBack = { navigateBack() }
+                        )
+                        Screen.Debug -> DebugScreen(
+                            onStartSimulation = { navigateTo(Screen.Simulation) },
+                            onDisableDebugMenu = {
+                                scope.launch {
+                                    settingsDataStore.updateGeneralSettings(generalSettings.copy(isDebugMenuUnlocked = false))
+                                }
+                                navigateBack()
+                            },
+                            onBack = { navigateBack() }
+                        )
                         Screen.Main -> MainScreen(
                             relayUrl = networkSettings.relayUrl,
                             sessionId = networkSettings.sessionId,
@@ -490,7 +531,13 @@ class MainActivity : ComponentActivity() {
                             onNavigateToNetwork = { navigateTo(Screen.Network) },
                             onNavigateToFrequencies = { navigateTo(Screen.Frequencies) },
                             onNavigateToOSD = { navigateTo(Screen.OSD) },
-                            onNavigateToControl = { navigateTo(Screen.Control) }
+                            onNavigateToControl = { navigateTo(Screen.Control) },
+                            onNavigateToAbout = { navigateTo(Screen.About) },
+                            onNavigateToDebug = if (generalSettings.isDebugMenuUnlocked) {
+                                { navigateTo(Screen.Debug) }
+                            } else {
+                                null
+                            }
                         )
                         Screen.General -> GeneralScreen(
                             settings = generalSettings,
