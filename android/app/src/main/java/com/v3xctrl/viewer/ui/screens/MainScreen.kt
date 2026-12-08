@@ -65,6 +65,8 @@ fun MainScreen(
     onNavigateToFrequencies: () -> Unit = {},
     onNavigateToOSD: () -> Unit = {},
     onNavigateToControl: () -> Unit = {},
+    onNavigateToAbout: (() -> Unit)? = null,
+    onNavigateToDebug: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -111,7 +113,9 @@ fun MainScreen(
                         onNavigateToNetwork = onNavigateToNetwork,
                         onNavigateToFrequencies = onNavigateToFrequencies,
                         onNavigateToOSD = onNavigateToOSD,
-                        onNavigateToControl = onNavigateToControl
+                        onNavigateToControl = onNavigateToControl,
+                        onNavigateToAbout = onNavigateToAbout,
+                        onNavigateToDebug = onNavigateToDebug
                     )
                 }
             )
