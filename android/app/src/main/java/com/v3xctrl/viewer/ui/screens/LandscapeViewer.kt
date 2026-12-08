@@ -2,6 +2,7 @@ package com.v3xctrl.viewer.ui.screens
 
 import android.view.SurfaceView
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +31,7 @@ import com.v3xctrl.viewer.ui.components.TouchControls
 import com.v3xctrl.viewer.ui.widgets.BatteryWidget
 import com.v3xctrl.viewer.ui.widgets.FpsCounter
 import com.v3xctrl.viewer.ui.widgets.FrameDropIndicator
+import com.v3xctrl.viewer.ui.widgets.GpsWidget
 import com.v3xctrl.viewer.ui.widgets.PipelineTimer
 import com.v3xctrl.viewer.ui.widgets.RecordingIndicator
 import com.v3xctrl.viewer.ui.widgets.SignalStrengthWidget
@@ -95,20 +97,38 @@ fun LandscapeViewer(
                 )
             }
 
-            // Signal strength widget (top-left)
-            if (osdSettings.showSignal) {
-                SignalStrengthWidget(
-                    rsrp = viewerState.signalRsrp,
-                    rsrq = viewerState.signalRsrq,
-                    band = viewerState.signalBand,
-                    cellId = viewerState.signalCellId,
-                    showIcon = osdSettings.showSignalIcon,
-                    showBand = osdSettings.showSignalBand,
-                    showCellId = osdSettings.showSignalCellId,
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .offset(x = 12.dp, y = 12.dp)
-                )
+            // Signal and GPS widgets, stacked so each one keeps its own height (top-left)
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .offset(x = 12.dp, y = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (osdSettings.showSignal) {
+                    SignalStrengthWidget(
+                        rsrp = viewerState.signalRsrp,
+                        rsrq = viewerState.signalRsrq,
+                        band = viewerState.signalBand,
+                        cellId = viewerState.signalCellId,
+                        showIcon = osdSettings.showSignalIcon,
+                        showBand = osdSettings.showSignalBand,
+                        showCellId = osdSettings.showSignalCellId
+                    )
+                }
+
+                if (osdSettings.showGps) {
+                    GpsWidget(
+                        fixType = viewerState.gpsFixType,
+                        speedKmh = viewerState.gpsSpeedKmh,
+                        satellites = viewerState.gpsSatellites,
+                        latitude = viewerState.gpsLatitude,
+                        longitude = viewerState.gpsLongitude,
+                        showIcon = osdSettings.showGpsIcon,
+                        showFix = osdSettings.showGpsFix,
+                        showSatellites = osdSettings.showGpsSatellites,
+                        showSpeed = osdSettings.showGpsSpeed
+                    )
+                }
             }
 
             // Battery widget (top-right)

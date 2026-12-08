@@ -29,7 +29,8 @@ enum class Transport {
 data class GeneralSettings(
     val enableDebugStats: Boolean = false,
     val showPipelineStats: Boolean = true,
-    val showSystemStats: Boolean = true
+    val showSystemStats: Boolean = true,
+    val isDebugMenuUnlocked: Boolean = false
 )
 
 data class NetworkSettings(
@@ -57,6 +58,11 @@ data class OsdSettings(
     val showSignalIcon: Boolean = true,
     val showSignalBand: Boolean = false,
     val showSignalCellId: Boolean = false,
+    val showGps: Boolean = true,
+    val showGpsIcon: Boolean = true,
+    val showGpsSpeed: Boolean = true,
+    val showGpsFix: Boolean = false,
+    val showGpsSatellites: Boolean = false,
     val showFrameDrops: Boolean = true,
     val showFps: Boolean = false
 )
@@ -91,6 +97,7 @@ class SettingsDataStore(private val context: Context) {
         private val ENABLE_DEBUG_STATS = booleanPreferencesKey("enable_debug_stats")
         private val SHOW_PIPELINE_STATS = booleanPreferencesKey("show_pipeline_stats")
         private val SHOW_SYSTEM_STATS = booleanPreferencesKey("show_system_stats")
+        private val DEBUG_MENU_UNLOCKED = booleanPreferencesKey("debug_menu_unlocked")
 
         private val RELAY_URL = stringPreferencesKey("relay_url")
         private val SESSION_ID = stringPreferencesKey("session_id")
@@ -110,6 +117,12 @@ class SettingsDataStore(private val context: Context) {
         private val SHOW_SIGNAL_ICON = booleanPreferencesKey("show_signal_icon")
         private val SHOW_SIGNAL_BAND = booleanPreferencesKey("show_signal_band")
         private val SHOW_SIGNAL_CELL_ID = booleanPreferencesKey("show_signal_cell_id")
+
+        private val SHOW_GPS = booleanPreferencesKey("show_gps")
+        private val SHOW_GPS_ICON = booleanPreferencesKey("show_gps_icon")
+        private val SHOW_GPS_SPEED = booleanPreferencesKey("show_gps_speed")
+        private val SHOW_GPS_FIX = booleanPreferencesKey("show_gps_fix")
+        private val SHOW_GPS_SATELLITES = booleanPreferencesKey("show_gps_satellites")
 
         private val SHOW_FRAME_DROPS = booleanPreferencesKey("show_frame_drops")
         private val SHOW_FPS = booleanPreferencesKey("show_fps")
@@ -148,7 +161,8 @@ class SettingsDataStore(private val context: Context) {
         GeneralSettings(
             enableDebugStats = prefs[ENABLE_DEBUG_STATS] ?: defaults.enableDebugStats,
             showPipelineStats = prefs[SHOW_PIPELINE_STATS] ?: defaults.showPipelineStats,
-            showSystemStats = prefs[SHOW_SYSTEM_STATS] ?: defaults.showSystemStats
+            showSystemStats = prefs[SHOW_SYSTEM_STATS] ?: defaults.showSystemStats,
+            isDebugMenuUnlocked = prefs[DEBUG_MENU_UNLOCKED] ?: defaults.isDebugMenuUnlocked
         )
     }
 
@@ -185,6 +199,11 @@ class SettingsDataStore(private val context: Context) {
             showSignalIcon = prefs[SHOW_SIGNAL_ICON] ?: defaults.showSignalIcon,
             showSignalBand = prefs[SHOW_SIGNAL_BAND] ?: defaults.showSignalBand,
             showSignalCellId = prefs[SHOW_SIGNAL_CELL_ID] ?: defaults.showSignalCellId,
+            showGps = prefs[SHOW_GPS] ?: defaults.showGps,
+            showGpsIcon = prefs[SHOW_GPS_ICON] ?: defaults.showGpsIcon,
+            showGpsSpeed = prefs[SHOW_GPS_SPEED] ?: defaults.showGpsSpeed,
+            showGpsFix = prefs[SHOW_GPS_FIX] ?: defaults.showGpsFix,
+            showGpsSatellites = prefs[SHOW_GPS_SATELLITES] ?: defaults.showGpsSatellites,
             showFrameDrops = prefs[SHOW_FRAME_DROPS] ?: defaults.showFrameDrops,
             showFps = prefs[SHOW_FPS] ?: defaults.showFps
         )
@@ -222,6 +241,7 @@ class SettingsDataStore(private val context: Context) {
             prefs[ENABLE_DEBUG_STATS] = settings.enableDebugStats
             prefs[SHOW_PIPELINE_STATS] = settings.showPipelineStats
             prefs[SHOW_SYSTEM_STATS] = settings.showSystemStats
+            prefs[DEBUG_MENU_UNLOCKED] = settings.isDebugMenuUnlocked
         }
     }
 
@@ -255,6 +275,11 @@ class SettingsDataStore(private val context: Context) {
             prefs[SHOW_SIGNAL_ICON] = settings.showSignalIcon
             prefs[SHOW_SIGNAL_BAND] = settings.showSignalBand
             prefs[SHOW_SIGNAL_CELL_ID] = settings.showSignalCellId
+            prefs[SHOW_GPS] = settings.showGps
+            prefs[SHOW_GPS_ICON] = settings.showGpsIcon
+            prefs[SHOW_GPS_SPEED] = settings.showGpsSpeed
+            prefs[SHOW_GPS_FIX] = settings.showGpsFix
+            prefs[SHOW_GPS_SATELLITES] = settings.showGpsSatellites
             prefs[SHOW_FRAME_DROPS] = settings.showFrameDrops
             prefs[SHOW_FPS] = settings.showFps
         }

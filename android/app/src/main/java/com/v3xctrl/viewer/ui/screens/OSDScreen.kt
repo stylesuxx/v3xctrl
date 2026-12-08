@@ -128,6 +128,41 @@ fun OSDScreen(
                 )
             }
 
+            // GPS main toggle
+            MainToggle(
+                title = stringResource(R.string.osd_gps),
+                description = stringResource(R.string.osd_gps_desc),
+                checked = settings.showGps,
+                onCheckedChange = { onSettingsChange(settings.copy(showGps = it)) }
+            )
+
+            // GPS sub-toggles
+            if (settings.showGps) {
+                SubToggle(
+                    label = stringResource(R.string.osd_gps_icon),
+                    checked = settings.showGpsIcon,
+                    onCheckedChange = { onSettingsChange(settings.copy(showGpsIcon = it)) }
+                )
+
+                SubToggle(
+                    label = stringResource(R.string.osd_gps_speed),
+                    checked = settings.showGpsSpeed,
+                    onCheckedChange = { onSettingsChange(settings.copy(showGpsSpeed = it)) }
+                )
+
+                SubToggle(
+                    label = stringResource(R.string.osd_gps_fix),
+                    checked = settings.showGpsFix,
+                    onCheckedChange = { onSettingsChange(settings.copy(showGpsFix = it)) }
+                )
+
+                SubToggle(
+                    label = stringResource(R.string.osd_gps_satellites),
+                    checked = settings.showGpsSatellites,
+                    onCheckedChange = { onSettingsChange(settings.copy(showGpsSatellites = it)) }
+                )
+            }
+
             // Frame Drops toggle
             MainToggle(
                 title = stringResource(R.string.osd_frame_drops),
