@@ -17,6 +17,7 @@ import copy
 import logging
 import threading
 from collections.abc import Callable
+from enum import StrEnum
 from typing import Any
 
 import pygame
@@ -27,8 +28,19 @@ from v3xctrl_helper import clamp
 logger = logging.getLogger(__name__)
 
 
+class PropulsionAxis(StrEnum):
+    THROTTLE = "throttle"
+    BRAKE = "brake"
+
+
 class GamepadController(threading.Thread):
     REFRESH_INTERVAL_MS = 1000
+    # Steering and throttle each need their own axis. Devices with fewer can
+    # never finish calibration, e.g. a keyboard's System Control interface that
+    # udev tags as a joystick.
+    MINIMUM_AXIS_COUNT = 2
+    # Normalized distance from rest below which throttle and brake count as released.
+    NEUTRAL_THRESHOLD = 0.05
 
     def __init__(self) -> None:
         super().__init__(daemon=True)
@@ -42,8 +54,12 @@ class GamepadController(threading.Thread):
         self._active_guid: str | None = None
         self._active_gamepad: JoystickType | None = None
         self._active_settings: dict[str, Any] | None = None
+        # The gamepad whose throttle and brake have been seen at rest since it became active.
+        self._armed_gamepad: JoystickType | None = None
+        self._warned_not_at_neutral = False
 
         self._previous_guids: set[str] = set()
+        self._previous_skipped_guids: set[str] = set()
 
         self._stop_event = threading.Event()
 
@@ -51,16 +67,28 @@ class GamepadController(threading.Thread):
         while not self._stop_event.is_set():
             try:
                 gamepads: dict[str, JoystickType] = {}
+                skipped_guids: set[str] = set()
                 for i in range(pygame.joystick.get_count()):
                     try:
                         js = pygame.joystick.Joystick(i)
                         guid = js.get_guid()
+
+                        if js.get_numaxes() < self.MINIMUM_AXIS_COUNT:
+                            if guid not in self._previous_skipped_guids:
+                                logger.debug(
+                                    f"Skipping {js.get_name()}: {js.get_numaxes()} axes, "
+                                    f"needs {self.MINIMUM_AXIS_COUNT}"
+                                )
+                            skipped_guids.add(guid)
+                            continue
 
                         if guid not in gamepads:
                             gamepads[guid] = js
 
                     except pygame.error:
                         continue
+
+                self._previous_skipped_guids = skipped_guids
 
                 guids = set(gamepads.keys())
                 if guids != self._previous_guids:
@@ -152,11 +180,68 @@ class GamepadController(threading.Thread):
         with self._lock:
             self._set_active_unlocked(guid)
 
+    def handle_device_removed(self, instance_id: int) -> None:
+        """
+        Drop the active gamepad as soon as SDL reports its removal. A device
+        that drops and re-enumerates between two polls leaves the GUID list
+        unchanged, so the next poll is forced to treat the list as changed and
+        bind the new device.
+        """
+        with self._lock:
+            if self._active_gamepad is None or self._active_gamepad.get_instance_id() != instance_id:
+                return
+
+            self._active_gamepad = None
+            self._active_settings = None
+            self._previous_guids = set()
+
     def read_inputs(self, apply_deadband: bool = True) -> dict[str, float] | None:
         with self._lock:
             js = self._active_gamepad
             settings = self._active_settings
 
+        return self._read_inputs_from(js, settings, apply_deadband)
+
+    def read_drive_inputs(self) -> dict[str, float] | None:
+        """
+        Inputs for driving. A gamepad that just became active reports throttle
+        and brake as 0 until both have been seen at rest, so a controller that
+        is plugged in mid-session cannot move the car on its own.
+        """
+        with self._lock:
+            js = self._active_gamepad
+            settings = self._active_settings
+            is_armed = js is not None and js is self._armed_gamepad
+
+        values = self._read_inputs_from(js, settings, apply_deadband=True)
+        if values is None or is_armed:
+            return values
+
+        if self._is_at_neutral(values):
+            with self._lock:
+                if self._active_gamepad is js:
+                    self._armed_gamepad = js
+            if self._warned_not_at_neutral:
+                logger.info("Throttle and brake released, gamepad input enabled")
+                self._warned_not_at_neutral = False
+            return values
+
+        if not self._warned_not_at_neutral:
+            logger.warning("Gamepad throttle or brake is not at rest, holding them at 0 until released")
+            self._warned_not_at_neutral = True
+
+        for axis in PropulsionAxis:
+            if axis in values:
+                values[axis] = 0.0
+
+        return values
+
+    def _is_at_neutral(self, values: dict[str, float]) -> bool:
+        return all(abs(values.get(axis, 0.0)) <= self.NEUTRAL_THRESHOLD for axis in PropulsionAxis)
+
+    def _read_inputs_from(
+        self, js: JoystickType | None, settings: dict[str, Any] | None, apply_deadband: bool
+    ) -> dict[str, float] | None:
         if not js or not js.get_init() or not settings:
             return None
 

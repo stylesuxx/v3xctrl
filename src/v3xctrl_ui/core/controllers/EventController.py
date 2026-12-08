@@ -50,6 +50,9 @@ class EventController:
         """Returns False if application should quit."""
         events = pygame.event.get()
         for event in events:
+            if event.type == pygame.JOYDEVICEREMOVED and self.gamepad_controller:
+                self.gamepad_controller.handle_device_removed(event.instance_id)
+
             if event.type == pygame.QUIT:
                 self.on_quit()
                 return False

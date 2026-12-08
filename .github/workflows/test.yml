@@ -44,7 +44,9 @@ jobs:
       - run: python -m mypy
 
   test:
-    runs-on: ubuntu-latest
+    # Pinned: actions/python-versions has no 3.11.11 build for ubuntu-26.04,
+    # and 3.11.11 matches the Python shipped on the Pi (build/build-python.sh).
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository

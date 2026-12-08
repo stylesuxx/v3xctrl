@@ -22,7 +22,7 @@ class InputController:
     def read_inputs(self) -> tuple[float, float]:
         """Read current input values. Returns (throttle, steering)."""
         pressed_keys = pygame.key.get_pressed()
-        gamepad_inputs = self.gamepad_controller.read_inputs()
+        gamepad_inputs = self.gamepad_controller.read_drive_inputs()
 
         # Start with keyboard inputs
         throttle = self.key_handlers["throttle"].update(pressed_keys)

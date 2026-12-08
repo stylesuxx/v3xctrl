@@ -499,3 +499,46 @@ class TestGamepadHatMapping:
         controller.handle_events()
 
         controller.send_command.assert_called_once()
+
+
+class TestJoystickRemoval:
+    @pytest.fixture
+    def controller(self, mock_settings, mock_telemetry):
+        return EventController(
+            on_quit=Mock(),
+            on_toggle_fullscreen=Mock(),
+            menu=Mock(visible=False, is_loading=False),
+            on_menu_exit=Mock(),
+            send_command=Mock(),
+            settings=mock_settings,
+            telemetry_context=mock_telemetry,
+            gamepad_controller=Mock(),
+            model=Mock(user_connected=True),
+        )
+
+    def _removal_event(self, instance_id: int) -> Mock:
+        event = Mock()
+        event.type = pygame.JOYDEVICEREMOVED
+        event.instance_id = instance_id
+        return event
+
+    def test_removal_is_forwarded_to_gamepad_controller(self, controller, monkeypatch):
+        monkeypatch.setattr("pygame.event.get", Mock(return_value=[self._removal_event(7)]))
+
+        controller.handle_events()
+
+        controller.gamepad_controller.handle_device_removed.assert_called_once_with(7)
+
+    def test_removal_is_forwarded_while_menu_is_open(self, controller, monkeypatch):
+        controller.menu.visible = True
+        monkeypatch.setattr("pygame.event.get", Mock(return_value=[self._removal_event(3)]))
+
+        controller.handle_events()
+
+        controller.gamepad_controller.handle_device_removed.assert_called_once_with(3)
+
+    def test_removal_without_gamepad_controller_is_ignored(self, controller, monkeypatch):
+        controller.gamepad_controller = None
+        monkeypatch.setattr("pygame.event.get", Mock(return_value=[self._removal_event(1)]))
+
+        assert controller.handle_events() is True
