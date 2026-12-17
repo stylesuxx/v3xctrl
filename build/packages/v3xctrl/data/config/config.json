@@ -109,7 +109,7 @@
       "track": {
         "mode": "off",
         "path": "/data/recordings",
-        "minSatellites": 6,
+        "maxHorizontalAccuracyMeters": 20.0,
         "intervalSeconds": 1.0,
         "minDistanceMeters": 1.0
       }

@@ -28,8 +28,7 @@ class _Clock:
 class _Drive:
     """Feeds fixes at a fixed rate, moving north unless told otherwise.
 
-    Doppler speed follows the distance moved, as it would on the vehicle, so a fix that moves
-    is never mistaken for a parked one.
+    Doppler speed follows the distance moved, as it would on the vehicle.
     """
 
     STEP_MS = 250
@@ -93,7 +92,7 @@ def clock(monkeypatch):
 
 
 def _make(tmp_path, clock, mode=GpsTrackMode.ALWAYS, itow_ms=100_000_000, **overrides):
-    fields = {"mode": mode, "directory": tmp_path, "min_satellites": 6, "interval": 1.0, "min_distance": 1.0}
+    fields = {"mode": mode, "directory": tmp_path, "interval": 1.0, "min_distance": 1.0}
     fields.update(overrides)
     track_logger = GpsTrackLogger(GpsTrackSettings(**fields))
     return track_logger, _Drive(track_logger, clock, itow_ms)
@@ -107,7 +106,7 @@ class TestGate:
             {"fix_type": GpsFixType.FIX_2D},
             {"fix_ok": False},
             {"position_valid": False},
-            {"satellites": 5},
+            {"horizontal_accuracy": 25.0},
         ],
     )
     def test_bad_fix_never_produces_a_point(self, tmp_path, clock, overrides):
@@ -118,10 +117,26 @@ class TestGate:
 
         assert _tracks(tmp_path) == []
 
-    def test_min_satellites_is_inclusive(self, tmp_path, clock):
+    def test_few_satellites_are_still_logged(self, tmp_path, clock):
         track_logger, drive = _make(tmp_path, clock)
 
-        drive.feed(5, satellites=6)
+        drive.feed(5, satellites=3)
+        track_logger.close()
+
+        assert _segment_sizes(_tracks(tmp_path)[0]) == [1]
+
+    def test_accuracy_limit_is_inclusive(self, tmp_path, clock):
+        track_logger, drive = _make(tmp_path, clock, max_horizontal_accuracy=20.0)
+
+        drive.feed(5, horizontal_accuracy=20.0)
+        track_logger.close()
+
+        assert _segment_sizes(_tracks(tmp_path)[0]) == [1]
+
+    def test_zero_accuracy_limit_logs_every_fix(self, tmp_path, clock):
+        track_logger, drive = _make(tmp_path, clock, max_horizontal_accuracy=0.0)
+
+        drive.feed(5, horizontal_accuracy=500.0)
         track_logger.close()
 
         assert _segment_sizes(_tracks(tmp_path)[0]) == [1]
@@ -166,8 +181,8 @@ class TestHysteresis:
 
         assert _segment_sizes(_tracks(tmp_path)[0]) == [1, 1]
 
-    def test_new_segment_starts_with_a_point_even_when_parked(self, tmp_path, clock):
-        """Without this the new segment would wait for the vehicle to move or a heartbeat."""
+    def test_new_segment_starts_with_a_point_even_when_standing(self, tmp_path, clock):
+        """Without this the new segment would wait for the vehicle to move."""
         track_logger, drive = _make(tmp_path, clock)
 
         drive.feed(5)
@@ -198,7 +213,7 @@ class TestDecimation:
 
         assert _segment_sizes(_tracks(tmp_path)[0]) == [6]
 
-    def test_stationary_vehicle_writes_no_wander(self, tmp_path, clock):
+    def test_min_distance_holds_back_a_standing_vehicle(self, tmp_path, clock):
         track_logger, drive = _make(tmp_path, clock)
 
         drive.feed(5)
@@ -207,24 +222,25 @@ class TestDecimation:
 
         assert _segment_sizes(_tracks(tmp_path)[0]) == [1]
 
-    def test_stationary_vehicle_still_gets_heartbeat_points(self, tmp_path, clock):
-        track_logger, drive = _make(tmp_path, clock)
+    def test_standing_vehicle_is_logged_without_min_distance(self, tmp_path, clock):
+        track_logger, drive = _make(tmp_path, clock, min_distance=0.0)
 
         drive.feed(5)
-        drive.feed(124, meters_per_fix=0.0)
+        drive.feed(40, meters_per_fix=0.0)
         track_logger.close()
 
-        assert _segment_sizes(_tracks(tmp_path)[0]) == [3]
+        # 40 fixes over 10 s, a point every 1 s interval
+        assert _segment_sizes(_tracks(tmp_path)[0]) == [1 + 10]
 
-    def test_parked_wander_is_not_mistaken_for_movement(self, tmp_path, clock):
-        """A parked fix drifts by metres while Doppler speed stays near zero."""
+    def test_low_doppler_speed_does_not_hold_back_movement(self, tmp_path, clock):
+        """Creeping below 1 km/h is real movement, not a parked vehicle."""
         track_logger, drive = _make(tmp_path, clock)
 
         drive.feed(5)
         drive.feed(40, meters_per_fix=2.0, ground_speed=0.1)
         track_logger.close()
 
-        assert _segment_sizes(_tracks(tmp_path)[0]) == [1]
+        assert _segment_sizes(_tracks(tmp_path)[0]) == [1 + 10]
 
     def test_crawler_at_two_kmh_is_still_logged(self, tmp_path, clock):
         track_logger, drive = _make(tmp_path, clock, interval=0.25, min_distance=0.5)
@@ -311,11 +327,11 @@ class TestDisarmLog:
         drive.feed(5)
 
         with caplog.at_level(logging.INFO, logger="v3xctrl_telemetry.GpsTrackLogger"):
-            drive.feed(1, meters_per_fix=0.0, satellites=4)
-            drive.feed(2, meters_per_fix=0.0, fix_type=GpsFixType.FIX_2D, fix_ok=False)
+            drive.feed(1, meters_per_fix=0.0, fix_ok=False)
+            drive.feed(2, meters_per_fix=0.0, fix_type=GpsFixType.FIX_2D)
 
         [message] = [record.getMessage() for record in caplog.records if "disarmed" in record.getMessage()]
-        assert "no 3D fix, outside receiver masks, too few satellites" in message
+        assert "no 3D fix, outside receiver masks" in message
         assert "position invalid" not in message
 
     def test_a_good_fix_forgets_the_reasons(self, tmp_path, clock, caplog):
@@ -323,12 +339,12 @@ class TestDisarmLog:
         drive.feed(5)
 
         with caplog.at_level(logging.INFO, logger="v3xctrl_telemetry.GpsTrackLogger"):
-            drive.feed(1, meters_per_fix=0.0, satellites=4)
+            drive.feed(1, meters_per_fix=0.0, position_valid=False)
             drive.feed(1)
             drive.bad(3)
 
         [message] = [record.getMessage() for record in caplog.records if "disarmed" in record.getMessage()]
-        assert "too few satellites" not in message
+        assert "position invalid" not in message
 
 
 class TestModes:

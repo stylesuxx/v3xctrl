@@ -75,7 +75,7 @@ v3xctrl-python -m v3xctrl_control.apps.streamer "${viewer_direct_host}" "${viewe
   --gps-rate-hz "${telemetry_gps_rateHz}" \
   --gps-track-mode "${telemetry_gps_track_mode:-off}" \
   --gps-track-path "${telemetry_gps_track_path:-/data/recordings}" \
-  --gps-track-min-satellites "${telemetry_gps_track_minSatellites:-6}" \
+  --gps-track-max-horizontal-accuracy "${telemetry_gps_track_maxHorizontalAccuracyMeters:-20}" \
   --gps-track-interval "${telemetry_gps_track_intervalSeconds:-1.0}" \
   --gps-track-min-distance "${telemetry_gps_track_minDistanceMeters:-1.0}" \
   --telemetry-send-rate "${telemetry_sendRate}" \

@@ -1272,15 +1272,15 @@
                   "default": "/data/recordings",
                   "description": "Directory GPX files are written to. Keep it on /data so tracks survive read-only mode."
                 },
-                "minSatellites": {
-                  "title": "Minimum Satellites",
+                "maxHorizontalAccuracyMeters": {
+                  "title": "Maximum Accuracy Error (m)",
                   "propertyOrder": 30,
-                  "type": "integer",
+                  "type": "number",
                   "required": true,
-                  "default": 6,
-                  "minimum": 4,
-                  "maximum": 12,
-                  "description": "Satellites needed before a fix counts as good enough to log"
+                  "default": 20,
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "Fixes the receiver rates as less accurate than this are skipped, so viewers do not draw jumps. Set it to 0 to log every fix raw."
                 },
                 "intervalSeconds": {
                   "title": "Point Interval (s)",
@@ -1300,7 +1300,7 @@
                   "default": 1.0,
                   "minimum": 0,
                   "maximum": 100,
-                  "description": "Distance the vehicle has to move before a new point is written. Keeps slow driving from turning GPS noise into a zigzag. A parked vehicle is recognised by its speed and only writes a point every 15 s."
+                  "description": "Distance the vehicle has to move before a new point is written. Filters out GPS wander while standing or crawling, but a standing vehicle then writes no points at all. 0 writes a point every interval."
                 }
               }
             }

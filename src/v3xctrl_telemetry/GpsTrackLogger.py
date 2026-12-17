@@ -17,7 +17,7 @@ class FixRejection(StrEnum):
     NO_3D_FIX = "no 3D fix"
     OUTSIDE_RECEIVER_MASKS = "outside receiver masks"
     POSITION_INVALID = "position invalid"
-    TOO_FEW_SATELLITES = "too few satellites"
+    LOW_ACCURACY = "low accuracy"
 
 
 class GpsTrackLogger:
@@ -33,8 +33,6 @@ class GpsTrackLogger:
 
     ARM_SECONDS = 1.0  # settled fix needed first, keeps the cold-start wander out
     DROP_SECONDS = 0.5  # a single bad fix must not tear the track
-    HEARTBEAT_MS = 15_000  # a parked vehicle still shows up in the timeline
-    PARKED_SPEED = 0.3  # m/s, below a crawler at 2 km/h (0.55 m/s)
 
     def __init__(self, settings: GpsTrackSettings) -> None:
         self._settings = settings
@@ -115,11 +113,12 @@ class GpsTrackLogger:
             self._close_writer()
 
     def _rejections(self, fix: GpsFix) -> list[FixRejection]:
+        max_accuracy = self._settings.max_horizontal_accuracy
         failed = {
             FixRejection.NO_3D_FIX: fix.fix_type < GpsFixType.FIX_3D,
             FixRejection.OUTSIDE_RECEIVER_MASKS: not fix.fix_ok,
             FixRejection.POSITION_INVALID: not fix.position_valid,
-            FixRejection.TOO_FEW_SATELLITES: fix.satellites < self._settings.min_satellites,
+            FixRejection.LOW_ACCURACY: max_accuracy > 0 and fix.horizontal_accuracy > max_accuracy,
         }
 
         return [reason for reason, is_failed in failed.items() if is_failed]
@@ -140,13 +139,6 @@ class GpsTrackLogger:
 
         elapsed_ms = (fix.itow_ms - last.itow_ms) % WEEK_MS
         if elapsed_ms < self._interval_ms:
-            return False
-
-        if elapsed_ms >= self.HEARTBEAT_MS:
-            return True
-
-        # Doppler speed rather than distance, since a parked fix wanders by metres
-        if fix.ground_speed < self.PARKED_SPEED:
             return False
 
         return haversine_meters(last.lat, last.lng, fix.lat, fix.lng) >= self._settings.min_distance

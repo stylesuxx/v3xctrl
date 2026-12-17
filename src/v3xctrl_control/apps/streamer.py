@@ -208,10 +208,10 @@ parser.add_argument(
     help="Directory GPX tracks are written to (default: /data/recordings)",
 )
 parser.add_argument(
-    "--gps-track-min-satellites",
-    type=int,
-    default=6,
-    help="Satellites needed before a fix counts as good (default: 6)",
+    "--gps-track-max-horizontal-accuracy",
+    type=float,
+    default=20.0,
+    help="Skip fixes the receiver rates worse than this many metres, 0 logs every fix (default: 20.0)",
 )
 parser.add_argument(
     "--gps-track-interval",
@@ -306,7 +306,7 @@ telemetry = TelemetryHandler(
     gps_track=GpsTrackSettings(
         mode=args.gps_track_mode,
         directory=args.gps_track_path,
-        min_satellites=args.gps_track_min_satellites,
+        max_horizontal_accuracy=args.gps_track_max_horizontal_accuracy,
         interval=args.gps_track_interval,
         min_distance=args.gps_track_min_distance,
     ),

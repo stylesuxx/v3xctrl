@@ -234,7 +234,7 @@ class TestGpsTrackWiring(unittest.TestCase):
         settings = GpsTrackSettings(
             mode=GpsTrackMode.ALWAYS,
             directory=Path("/data/tracks"),
-            min_satellites=7,
+            max_horizontal_accuracy=12.5,
             interval=2.5,
             min_distance=3.0,
         )
