@@ -221,8 +221,8 @@ class GpsTrackSettings:
     mode: GpsTrackMode = GpsTrackMode.OFF
     directory: Path = Path("/data/recordings")
     max_horizontal_accuracy: float = 20.0  # m, 0 logs every fix
-    interval: float = 1.0  # s
-    min_distance: float = 1.0  # m
+    interval: float = 0.0  # s
+    min_distance: float = 0.0  # m
 
 
 @dataclass

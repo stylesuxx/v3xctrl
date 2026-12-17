@@ -1287,17 +1287,17 @@
                   "propertyOrder": 40,
                   "type": "number",
                   "required": true,
-                  "default": 1.0,
-                  "minimum": 0.1,
+                  "default": 0,
+                  "minimum": 0,
                   "maximum": 60,
-                  "description": "Minimum time between two track points. Set it to the GPS update period (0.2 s at 5 Hz) to log every fix."
+                  "description": "Minimum time between two track points, for smaller files. 0 writes every fix the GPS delivers (5 per second at 5 Hz, about 9 MB per hour)."
                 },
                 "minDistanceMeters": {
                   "title": "Minimum Distance (m)",
                   "propertyOrder": 50,
                   "type": "number",
                   "required": true,
-                  "default": 1.0,
+                  "default": 0,
                   "minimum": 0,
                   "maximum": 100,
                   "description": "Distance the vehicle has to move before a new point is written. Filters out GPS wander while standing or crawling, but a standing vehicle then writes no points at all. 0 writes a point every interval."

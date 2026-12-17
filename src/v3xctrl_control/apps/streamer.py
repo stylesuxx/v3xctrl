@@ -216,14 +216,14 @@ parser.add_argument(
 parser.add_argument(
     "--gps-track-interval",
     type=float,
-    default=1.0,
-    help="Minimum seconds between track points (default: 1.0)",
+    default=0.0,
+    help="Minimum seconds between track points, 0 logs every fix (default: 0.0)",
 )
 parser.add_argument(
     "--gps-track-min-distance",
     type=float,
-    default=1.0,
-    help="Minimum metres moved before a new track point (default: 1.0)",
+    default=0.0,
+    help="Minimum metres moved before a new track point, 0 logs standing too (default: 0.0)",
 )
 parser.add_argument(
     "--telemetry-send-rate",

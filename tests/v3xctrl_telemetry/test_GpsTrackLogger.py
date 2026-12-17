@@ -204,6 +204,16 @@ class TestHysteresis:
 
 
 class TestDecimation:
+    def test_defaults_log_every_fix_even_when_standing(self, tmp_path, clock):
+        track_logger = GpsTrackLogger(GpsTrackSettings(mode=GpsTrackMode.ALWAYS, directory=tmp_path))
+        drive = _Drive(track_logger, clock)
+
+        drive.feed(5)
+        drive.feed(40, meters_per_fix=0.0)
+        track_logger.close()
+
+        assert _segment_sizes(_tracks(tmp_path)[0]) == [1 + 40]
+
     def test_points_are_limited_to_the_interval(self, tmp_path, clock):
         track_logger, drive = _make(tmp_path, clock)
 

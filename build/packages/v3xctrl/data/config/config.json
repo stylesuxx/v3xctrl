@@ -110,8 +110,8 @@
         "mode": "off",
         "path": "/data/recordings",
         "maxHorizontalAccuracyMeters": 20.0,
-        "intervalSeconds": 1.0,
-        "minDistanceMeters": 1.0
+        "intervalSeconds": 0.0,
+        "minDistanceMeters": 0.0
       }
     },
     "sendRate": 1.0,
