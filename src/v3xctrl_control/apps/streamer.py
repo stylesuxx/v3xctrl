@@ -18,6 +18,7 @@ import time
 import traceback
 import types
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import assert_never
 
 from rpi_servo_pwm import HardwarePWM
@@ -35,7 +36,7 @@ from v3xctrl_gst import ControlClient
 from v3xctrl_helper import Address
 from v3xctrl_tcp import Transport
 from v3xctrl_tcp.TcpTunnel import TcpTunnel
-from v3xctrl_telemetry import GpsProtocol, TelemetryRates
+from v3xctrl_telemetry import GpsProtocol, GpsTrackMode, GpsTrackSettings, TelemetryRates
 
 logger = logging.getLogger(__name__)
 
@@ -194,6 +195,37 @@ parser.add_argument(
     help="GPS module protocol (default: ublox)",
 )
 parser.add_argument(
+    "--gps-track-mode",
+    type=GpsTrackMode,
+    default=GpsTrackMode.OFF,
+    choices=list(GpsTrackMode),
+    help="When to write a GPX track (default: off)",
+)
+parser.add_argument(
+    "--gps-track-path",
+    type=Path,
+    default=Path("/data/recordings"),
+    help="Directory GPX tracks are written to (default: /data/recordings)",
+)
+parser.add_argument(
+    "--gps-track-max-horizontal-accuracy",
+    type=float,
+    default=20.0,
+    help="Skip fixes the receiver rates worse than this many metres, 0 logs every fix (default: 20.0)",
+)
+parser.add_argument(
+    "--gps-track-interval",
+    type=float,
+    default=0.0,
+    help="Minimum seconds between track points, 0 logs every fix (default: 0.0)",
+)
+parser.add_argument(
+    "--gps-track-min-distance",
+    type=float,
+    default=0.0,
+    help="Minimum metres moved before a new track point, 0 logs standing too (default: 0.0)",
+)
+parser.add_argument(
     "--telemetry-send-rate",
     type=float,
     default=1.0,
@@ -271,6 +303,13 @@ telemetry = TelemetryHandler(
     gps_path=args.gps_path,
     gps_rate_hz=args.gps_rate_hz,
     gps_protocol=GpsProtocol(args.gps_protocol),
+    gps_track=GpsTrackSettings(
+        mode=args.gps_track_mode,
+        directory=args.gps_track_path,
+        max_horizontal_accuracy=args.gps_track_max_horizontal_accuracy,
+        interval=args.gps_track_interval,
+        min_distance=args.gps_track_min_distance,
+    ),
     rates=TelemetryRates(
         battery=args.telemetry_update_rate_battery,
         gst=args.telemetry_update_rate_gst,
