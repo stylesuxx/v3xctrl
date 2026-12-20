@@ -2,3 +2,4 @@
 /etc/profile.d/00_v3xctrl-motd.sh
 /etc/sudoers.d/010_v3xctrl
 /etc/sysctl.d/99-disable-ipv6.conf
+/etc/sysctl.d/99-v3xctrl-writeback.conf
