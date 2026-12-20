@@ -50,4 +50,11 @@ if command -v systemctl >/dev/null 2>&1; then
   systemctl restart etc-v3xctrl.mount
   systemctl restart v3xctrl-setup-env.service
   systemctl restart v3xctrl-config-server.service
+
+  # Apply the writeback settings to the running system. The image build binds
+  # the build host's /sys into the chroot, so only write to it on a booted system.
+  systemctl restart systemd-sysctl.service
+  if [ -d /run/systemd/system ]; then
+    systemd-tmpfiles --create v3xctrl-writeback.conf
+  fi
 fi
