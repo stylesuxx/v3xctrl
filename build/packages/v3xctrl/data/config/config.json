@@ -105,7 +105,14 @@
     "gps": {
       "path": "/dev/serial0",
       "protocol": "ublox",
-      "rateHz": 5
+      "rateHz": 5,
+      "track": {
+        "mode": "off",
+        "path": "/data/recordings",
+        "maxHorizontalAccuracyMeters": 20.0,
+        "intervalSeconds": 0.0,
+        "minDistanceMeters": 0.0
+      }
     },
     "sendRate": 1.0,
     "updateRates": {

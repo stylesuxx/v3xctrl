@@ -1239,6 +1239,70 @@
               "minimum": 1,
               "maximum": 10,
               "description": "GPS position update rate in Hz (u-blox M10 supports up to 10 Hz)"
+            },
+            "track": {
+              "title": "Track Logging",
+              "description": "Write the vehicle's path as a GPX file. Logging only starts once the fix has settled, and the track is split wherever the fix was lost. Stop the service cleanly to close the file.",
+              "propertyOrder": 40,
+              "type": "object",
+              "required": true,
+              "options": {
+                "collapsed": true,
+                "disable_edit_json": true,
+                "disable_properties": true
+              },
+              "properties": {
+                "mode": {
+                  "title": "Mode",
+                  "propertyOrder": 10,
+                  "type": "string",
+                  "required": true,
+                  "default": "off",
+                  "enum": ["off", "always", "withRecording"],
+                  "options": {
+                    "enum_titles": ["Off", "Always", "While recording video"]
+                  },
+                  "description": "When to write a track. 'While recording video' produces one GPX file per recording."
+                },
+                "path": {
+                  "title": "Track Path",
+                  "propertyOrder": 20,
+                  "type": "string",
+                  "required": true,
+                  "default": "/data/recordings",
+                  "description": "Directory GPX files are written to. Keep it on /data so tracks survive read-only mode."
+                },
+                "maxHorizontalAccuracyMeters": {
+                  "title": "Maximum Accuracy Error (m)",
+                  "propertyOrder": 30,
+                  "type": "number",
+                  "required": true,
+                  "default": 20,
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "Fixes the receiver rates as less accurate than this are skipped, so viewers do not draw jumps. Set it to 0 to log every fix raw."
+                },
+                "intervalSeconds": {
+                  "title": "Point Interval (s)",
+                  "propertyOrder": 40,
+                  "type": "number",
+                  "required": true,
+                  "default": 0,
+                  "minimum": 0,
+                  "maximum": 60,
+                  "description": "Minimum time between two track points, for smaller files. 0 writes every fix the GPS delivers (5 per second at 5 Hz, about 9 MB per hour)."
+                },
+                "minDistanceMeters": {
+                  "title": "Minimum Distance (m)",
+                  "propertyOrder": 50,
+                  "type": "number",
+                  "required": true,
+                  "default": 0,
+                  "minimum": 0,
+                  "maximum": 100,
+                  "description": "Distance the vehicle has to move before a new point is written. Filters out GPS wander while standing or crawling, but a standing vehicle then writes no points at all. 0 writes a point every interval."
+                }
+              }
             }
           }
         },
